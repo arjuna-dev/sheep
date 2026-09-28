@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"declaw/internal/activity"
-	"declaw/internal/projects"
-	"declaw/internal/settings"
+	"github.com/arjuna-dev/sheep/internal/activity"
+	"github.com/arjuna-dev/sheep/internal/projects"
+	"github.com/arjuna-dev/sheep/internal/settings"
 )
 
 func TestScheduleValueFlagsIncludesEditProviderFlags(t *testing.T) {
@@ -165,7 +165,7 @@ func TestClaudeUIValidationIncludesDeclaw(t *testing.T) {
 	}
 	if err := validateClaudeUI("app-server"); err == nil {
 		t.Fatal("validateClaudeUI(\"app-server\") returned nil, want error")
-	} else if got := err.Error(); got != `invalid --ui "app-server" for Claude schedules; "app-server" belongs to `+"`declaw schedule codex`"+`. Valid Claude values: claude, declaw, print. See `+"`declaw schedule claude -h`" {
+	} else if got := err.Error(); got != `invalid --ui "app-server" for Claude schedules; "app-server" belongs to `+"`sheep schedule codex`"+`. Valid Claude values: claude, declaw, print. See `+"`sheep schedule claude -h`" {
 		t.Fatalf("validateClaudeUI error = %q", got)
 	}
 }
@@ -175,7 +175,7 @@ func TestCodexUIValidationErrorHint(t *testing.T) {
 	if err == nil {
 		t.Fatal("validateCodexUI(\"claude\") returned nil, want error")
 	}
-	want := `invalid --ui "claude" for Codex schedules; "claude" belongs to ` + "`declaw schedule claude`" + `. Valid Codex values: app-server, declaw, codex. See ` + "`declaw schedule codex -h`"
+	want := `invalid --ui "claude" for Codex schedules; "claude" belongs to ` + "`sheep schedule claude`" + `. Valid Codex values: app-server, declaw, codex. See ` + "`sheep schedule codex -h`"
 	if err.Error() != want {
 		t.Fatalf("validateCodexUI error = %q, want %q", err.Error(), want)
 	}
@@ -253,7 +253,7 @@ func TestRawUIPromptsIncludeSessionTranscriptInstruction(t *testing.T) {
 }
 
 func TestRawUIScheduledRunOnlyAppliesToNativeTerminals(t *testing.T) {
-	env := map[string]string{"DECLAW_RUN_DIR": t.TempDir()}
+	env := map[string]string{"SHEEP_RUN_DIR": t.TempDir()}
 	for _, test := range []struct {
 		jobType string
 		ui      string
@@ -275,9 +275,9 @@ func TestRawUIScheduledRunOnlyAppliesToNativeTerminals(t *testing.T) {
 
 func TestScheduleReadyWritesReadinessMarker(t *testing.T) {
 	runDir := t.TempDir()
-	t.Setenv("DECLAW_RUN_DIR", runDir)
-	t.Setenv("DECLAW_SCHEDULE_JOB", "Daily Review")
-	t.Setenv("DECLAW_TRIGGER_KIND", "scheduled")
+	t.Setenv("SHEEP_RUN_DIR", runDir)
+	t.Setenv("SHEEP_SCHEDULE_JOB", "Daily Review")
+	t.Setenv("SHEEP_TRIGGER_KIND", "scheduled")
 
 	got, err := (&Manager{}).ready(nil)
 	if err != nil {

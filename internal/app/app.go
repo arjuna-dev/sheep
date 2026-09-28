@@ -10,14 +10,14 @@ import (
 	"strings"
 	"time"
 
-	"declaw/internal/activity"
-	"declaw/internal/agentworkspace"
-	"declaw/internal/conversations"
-	"declaw/internal/paths"
-	"declaw/internal/projects"
-	"declaw/internal/scheduler"
-	"declaw/internal/settings"
-	"declaw/internal/ui"
+	"github.com/arjuna-dev/sheep/internal/activity"
+	"github.com/arjuna-dev/sheep/internal/agentworkspace"
+	"github.com/arjuna-dev/sheep/internal/conversations"
+	"github.com/arjuna-dev/sheep/internal/paths"
+	"github.com/arjuna-dev/sheep/internal/projects"
+	"github.com/arjuna-dev/sheep/internal/scheduler"
+	"github.com/arjuna-dev/sheep/internal/settings"
+	"github.com/arjuna-dev/sheep/internal/ui"
 )
 
 type App struct {
@@ -27,7 +27,7 @@ type App struct {
 	activityDetect *activity.Detector
 
 	// cachedChats memoizes conversation discovery for the lifetime of one
-	// invocation. Scanning harness stores is the slowest thing declaw does and
+	// invocation. Scanning harness stores is the slowest thing sheep does and
 	// the launcher needs the list more than once.
 	cachedChats    []conversations.Decorated
 	cachedChatsErr error
@@ -144,7 +144,7 @@ func (a *App) runInteractive() int {
 			}
 			if !accepted {
 				fmt.Fprintln(os.Stdout, "aborted")
-				if os.Getenv("DECLAW_LAUNCHER_ONCE") != "" {
+				if os.Getenv("SHEEP_LAUNCHER_ONCE") != "" {
 					return 0
 				}
 				continue
@@ -195,7 +195,7 @@ func (a *App) runInteractive() int {
 		if shouldExitAfterInteractiveCommand(fields) {
 			return 0
 		}
-		if os.Getenv("DECLAW_LAUNCHER_ONCE") != "" {
+		if os.Getenv("SHEEP_LAUNCHER_ONCE") != "" {
 			return 0
 		}
 		fmt.Fprintln(os.Stdout)
@@ -335,21 +335,21 @@ func (a *App) execute(args []string) (string, error) {
 
 func (a *App) projectCommand(args []string) (string, error) {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
-		return "usage: declaw project-settings <name> harness [pi|hermes|codex|claude|inherit]\n       declaw project-settings <name> give alias <display name>\n       declaw project-settings <name> pin [on|off]\n       declaw project-settings <name> ignore [on|off]\n       declaw project-settings <name> path\n       declaw project-settings <name> remove\n\nManage per-project harness, display-name, pin, ignore, and filesystem settings.", nil
+		return "usage: sheep project-settings <name> harness [pi|hermes|codex|claude|inherit]\n       sheep project-settings <name> give alias <display name>\n       sheep project-settings <name> pin [on|off]\n       sheep project-settings <name> ignore [on|off]\n       sheep project-settings <name> path\n       sheep project-settings <name> remove\n\nManage per-project harness, display-name, pin, ignore, and filesystem settings.", nil
 	}
 	switch args[0] {
 	case "settings":
 		return a.projects.Settings(args[1:])
 	default:
-		return "", fmt.Errorf("unknown project subcommand %q\n\nusage: declaw project-settings <name> harness [pi|hermes|codex|claude|inherit]", args[0])
+		return "", fmt.Errorf("unknown project subcommand %q\n\nusage: sheep project-settings <name> harness [pi|hermes|codex|claude|inherit]", args[0])
 	}
 }
 
 func (a *App) aiAgent(args []string) (string, error) {
 	if len(args) > 0 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help") {
-		return "usage: declaw ai-agent [prompt]\n\nOpen the configured agent provider in declaw's embedded management-agent workspace. If prompt is provided, it is passed to the agent as the starting task.", nil
+		return "usage: sheep ai-agent [prompt]\n\nOpen the configured agent provider in sheep's embedded management-agent workspace. If prompt is provided, it is passed to the agent as the starting task.", nil
 	}
-	workspace, err := declawAgentWorkspace()
+	workspace, err := sheepAgentWorkspace()
 	if err != nil {
 		return "", err
 	}
@@ -381,7 +381,7 @@ func (a *App) aiAgent(args []string) (string, error) {
 	return "", cmd.Run()
 }
 
-func declawAgentWorkspace() (string, error) {
+func sheepAgentWorkspace() (string, error) {
 	return paths.AgentWorkspaceDir()
 }
 
@@ -426,7 +426,7 @@ func (a *App) settingsCommand(args []string) (string, error) {
 		return fmt.Sprintf("default harness: %s\ndefault provider: %s\ncodex reasoning mode: %s\ndefault codex ui: %s\ndefault claude ui: %s\ndefault terminal: %s\nsettings: %s", provider, provider, codexReasoningMode, codexUI, claudeUI, terminal, a.settings.Path()), nil
 	}
 	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help") {
-		return "usage: declaw settings harness [pi|hermes|codex|claude]\n       declaw settings provider [pi|hermes|codex|claude]\n       declaw settings codex-reasoning [default|no_reasoning]\n       declaw settings terminal [terminal|ghostty]\n\nChoose the default agent harness and scheduled terminal. The provider spelling remains available as a compatibility alias.", nil
+		return "usage: sheep settings harness [pi|hermes|codex|claude]\n       sheep settings provider [pi|hermes|codex|claude]\n       sheep settings codex-reasoning [default|no_reasoning]\n       sheep settings terminal [terminal|ghostty]\n\nChoose the default agent harness and scheduled terminal. The provider spelling remains available as a compatibility alias.", nil
 	}
 	switch args[0] {
 	case "harness", "provider":
@@ -438,7 +438,7 @@ func (a *App) settingsCommand(args []string) (string, error) {
 			return provider, nil
 		}
 		if len(args) != 2 {
-			return "", errors.New("usage: declaw settings harness [pi|hermes|codex|claude]")
+			return "", errors.New("usage: sheep settings harness [pi|hermes|codex|claude]")
 		}
 		if err := a.settings.SetDefaultProvider(args[1]); err != nil {
 			return "", err
@@ -460,7 +460,7 @@ func (a *App) settingsCommand(args []string) (string, error) {
 			return mode, nil
 		}
 		if len(args) != 2 {
-			return "", errors.New("usage: declaw settings codex-reasoning [default|no_reasoning]")
+			return "", errors.New("usage: sheep settings codex-reasoning [default|no_reasoning]")
 		}
 		if err := a.settings.SetCodexReasoningMode(args[1]); err != nil {
 			return "", err
@@ -479,7 +479,7 @@ func (a *App) settingsCommand(args []string) (string, error) {
 			return ui, nil
 		}
 		if len(args) != 2 {
-			return "", errors.New("usage: declaw settings codex-ui [app-server|declaw|codex]")
+			return "", errors.New("usage: sheep settings codex-ui [app-server|declaw|codex]")
 		}
 		if err := a.settings.SetDefaultCodexUI(args[1]); err != nil {
 			return "", err
@@ -498,7 +498,7 @@ func (a *App) settingsCommand(args []string) (string, error) {
 			return ui, nil
 		}
 		if len(args) != 2 {
-			return "", errors.New("usage: declaw settings claude-ui [claude|declaw|print]")
+			return "", errors.New("usage: sheep settings claude-ui [claude|declaw|print]")
 		}
 		if err := a.settings.SetDefaultClaudeUI(args[1]); err != nil {
 			return "", err
@@ -517,7 +517,7 @@ func (a *App) settingsCommand(args []string) (string, error) {
 			return terminal, nil
 		}
 		if len(args) != 2 {
-			return "", errors.New("usage: declaw settings terminal [terminal|ghostty]")
+			return "", errors.New("usage: sheep settings terminal [terminal|ghostty]")
 		}
 		if err := a.settings.SetDefaultTerminal(args[1]); err != nil {
 			return "", err
@@ -528,7 +528,7 @@ func (a *App) settingsCommand(args []string) (string, error) {
 		}
 		return fmt.Sprintf("default terminal: %s", terminal), nil
 	default:
-		return "", fmt.Errorf("unknown settings key %q\n\nusage: declaw settings harness [pi|hermes|codex|claude]\n       declaw settings provider [pi|hermes|codex|claude]\n       declaw settings codex-reasoning [default|no_reasoning]\n       declaw settings terminal [terminal|ghostty]", args[0])
+		return "", fmt.Errorf("unknown settings key %q\n\nusage: sheep settings harness [pi|hermes|codex|claude]\n       sheep settings provider [pi|hermes|codex|claude]\n       sheep settings codex-reasoning [default|no_reasoning]\n       sheep settings terminal [terminal|ghostty]", args[0])
 	}
 }
 
@@ -850,8 +850,8 @@ func scheduleJobCommandChildren(action string, jobs []ui.Command) []ui.Command {
 	return children
 }
 
-// checkout dispatches the two checkout modes. `declaw checkout project` and
-// `declaw checkout chat` are the supported forms; a bare project name is still
+// checkout dispatches the two checkout modes. `sheep checkout project` and
+// `sheep checkout chat` are the supported forms; a bare project name is still
 // accepted as a deprecated alias so existing agent scripts keep working.
 func (a *App) checkout(args []string) (string, error) {
 	if len(args) == 0 {
@@ -863,17 +863,17 @@ func (a *App) checkout(args []string) (string, error) {
 	case "chat", "chats", "conversation", "conversations":
 		return a.checkoutChat(args[1:])
 	default:
-		// Deprecated: `declaw checkout <name>` without the `project` keyword.
+		// Deprecated: `sheep checkout <name>` without the `project` keyword.
 		return a.checkoutProject(args)
 	}
 }
 
-// checkoutOverview is shown for a bare `declaw checkout`, pointing at the two
+// checkoutOverview is shown for a bare `sheep checkout`, pointing at the two
 // concrete modes rather than silently defaulting to one of them.
 func (a *App) checkoutOverview() (string, error) {
 	return strings.TrimSpace(`
-usage: declaw checkout project [<name> [continue|change-harness <harness>]]
-       declaw checkout chat [<id> [continue|change-harness <harness>]]
+usage: sheep checkout project [<name> [continue|change-harness <harness>]]
+       sheep checkout chat [<id> [continue|change-harness <harness>]]
 
   project   Open a tracked project with its last used harness.
   chat      Resume an individual conversation, optionally in another harness.`), nil
@@ -907,7 +907,7 @@ func (a *App) checkoutProject(args []string) (string, error) {
 		return strings.Join(lines, "\n"), nil
 	}
 	if len(args) > 3 {
-		return "", fmt.Errorf("usage: declaw checkout <project> [continue|change-harness <harness>]")
+		return "", fmt.Errorf("usage: sheep checkout <project> [continue|change-harness <harness>]")
 	}
 	if err := a.refreshActivity(); err != nil {
 		return "", err
@@ -917,7 +917,7 @@ func (a *App) checkoutProject(args []string) (string, error) {
 		return "", err
 	}
 	if project.Ignored {
-		return "", fmt.Errorf("project %s is ignored; use declaw project-settings %s ignore off to include it", project.DisplayName(), project.Name)
+		return "", fmt.Errorf("project %s is ignored; use sheep project-settings %s ignore off to include it", project.DisplayName(), project.Name)
 	}
 	harness, err := a.settings.DefaultHarness()
 	if err != nil {
@@ -930,7 +930,7 @@ func (a *App) checkoutProject(args []string) (string, error) {
 		case "continue":
 		case "change-harness", "harness":
 			if len(args) != 3 {
-				return harnessListOutput("usage: declaw checkout <project> change-harness <harness>"), nil
+				return harnessListOutput("usage: sheep checkout <project> change-harness <harness>"), nil
 			}
 			selected, err := activity.NormalizeHarness(args[2])
 			if err != nil {
@@ -970,7 +970,7 @@ func (a *App) checkoutProject(args []string) (string, error) {
 	if _, err := exec.LookPath(program); err != nil {
 		return "", fmt.Errorf("%s command not found in PATH", program)
 	}
-	if err := a.projects.RecordActivity(project.Name, string(selectedHarness), time.Now().UTC(), "declaw checkout"); err != nil {
+	if err := a.projects.RecordActivity(project.Name, string(selectedHarness), time.Now().UTC(), "sheep checkout"); err != nil {
 		return "", err
 	}
 
@@ -1052,7 +1052,7 @@ func agentCommand(provider, prompt, codexReasoningMode string) (string, []string
 }
 
 func (a *App) effectiveCodexReasoningMode() (string, error) {
-	if filepath.Base(os.Args[0]) == "declaw0" {
+	if filepath.Base(os.Args[0]) == "sheep0" {
 		return "no_reasoning", nil
 	}
 	return a.settings.CodexReasoningMode()
@@ -1069,7 +1069,7 @@ func codexFullPermissionArgs(reasoningMode string) []string {
 
 func (a *App) help() string {
 	return strings.TrimSpace(`
-declaw
+sheep
 
 Commands:
   create <name> [--into <dir> | --path <dir>] [--harness <name>]
@@ -1127,42 +1127,42 @@ Schedule flags:
 Codex and Claude schedules may use their native command modes. Pi and Hermes schedules always use their native command line interfaces.
 
 Settings:
-  declaw settings harness codex      Use Codex for free-text launcher input, checkout, and ai-agent.
-  declaw settings harness claude     Use Claude Code for free-text launcher input, checkout, and ai-agent.
-  declaw settings harness pi         Use Pi for free-text launcher input, checkout, and ai-agent.
-  declaw settings harness hermes     Use Hermes for free-text launcher input, checkout, and ai-agent.
-  declaw settings terminal ghostty    Open scheduled interactive jobs in Ghostty instead of Terminal.
-  declaw settings codex-reasoning no_reasoning
+  sheep settings harness codex      Use Codex for free-text launcher input, checkout, and ai-agent.
+  sheep settings harness claude     Use Claude Code for free-text launcher input, checkout, and ai-agent.
+  sheep settings harness pi         Use Pi for free-text launcher input, checkout, and ai-agent.
+  sheep settings harness hermes     Use Hermes for free-text launcher input, checkout, and ai-agent.
+  sheep settings terminal ghostty    Open scheduled interactive jobs in Ghostty instead of Terminal.
+  sheep settings codex-reasoning no_reasoning
                                       Run Codex with GPT-5.5, no_reasoning, and image generation disabled.
-  declaw settings codex-reasoning default
+  sheep settings codex-reasoning default
                                       Use Codex's default reasoning behavior.
-  declaw project-settings my-repo harness claude
+  sheep project-settings my-repo harness claude
                                       Override one tracked project to prefer Claude for checkout and schedules.
-  declaw project-settings my-repo give alias "Customer Portal"
+  sheep project-settings my-repo give alias "Customer Portal"
                                       Set a display name without changing the canonical project path.
 
 Scheduled chat follow-ups:
   Enter sends. Ctrl+J inserts a line break. Long bracketed pastes are summarized in the visible input as [pasted N characters] while the full pasted text is still sent.
 
 Agent workflow:
-  1. For a recurring agent job, first choose a declaw project.
-  2. If the target directory already exists, run declaw track <name> --path <dir>, then use --project <name>.
-  3. If a fresh empty project directory is needed, run declaw create <name> --into <parent-dir>, then use --project <name>.
-  4. For one-off agent jobs only, --project/--workspace may be omitted; declaw uses ~/Library/Application Support/declaw/support/workspaces/one-off.
+  1. For a recurring agent job, first choose a sheep project.
+  2. If the target directory already exists, run sheep track <name> --path <dir>, then use --project <name>.
+  3. If a fresh empty project directory is needed, run sheep create <name> --into <parent-dir>, then use --project <name>.
+  4. For one-off agent jobs only, --project/--workspace may be omitted; sheep uses ~/Library/Application Support/sheep/support/workspaces/one-off.
   5. Do not create recurring schedules without --project; the CLI rejects that because recurring jobs need managed project context.
 
 Examples:
-  declaw create pm-workspace --into ~/Documents/dev --harness codex
-  declaw track product-repo --path ~/Documents/dev/my-repo --harness claude
-  declaw settings harness claude
-	declaw project-settings product-repo harness codex
-	declaw project-settings product-repo give alias "Product Repository"
-	declaw project-settings product-repo pin on
-	declaw project-settings product-repo ignore on
-	declaw checkout
-  declaw schedule create repo-review --provider default --project product-repo --daily 10:00 --prompt "Review this repo with the preferred harness."
-  declaw schedule pi pm-deadline-review --project pm-workspace --weekdays 09:00 --prompt "Review the project and propose deadline follow-ups."
-  declaw schedule codex repo-review --project product-repo --daily 10:00 --prompt "Review this repo for risks, deadlines, and next actions."
-  declaw schedule claude repo-review --project product-repo --daily 10:00 --prompt "Review this repo with Claude and summarize risks and next actions."
+  sheep create pm-workspace --into ~/Documents/dev --harness codex
+  sheep track product-repo --path ~/Documents/dev/my-repo --harness claude
+  sheep settings harness claude
+	sheep project-settings product-repo harness codex
+	sheep project-settings product-repo give alias "Product Repository"
+	sheep project-settings product-repo pin on
+	sheep project-settings product-repo ignore on
+	sheep checkout
+  sheep schedule create repo-review --provider default --project product-repo --daily 10:00 --prompt "Review this repo with the preferred harness."
+  sheep schedule pi pm-deadline-review --project pm-workspace --weekdays 09:00 --prompt "Review the project and propose deadline follow-ups."
+  sheep schedule codex repo-review --project product-repo --daily 10:00 --prompt "Review this repo for risks, deadlines, and next actions."
+  sheep schedule claude repo-review --project product-repo --daily 10:00 --prompt "Review this repo with Claude and summarize risks and next actions."
 `)
 }

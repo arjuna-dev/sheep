@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"declaw/internal/activity"
-	"declaw/internal/conversations"
-	"declaw/internal/ui"
+	"github.com/arjuna-dev/sheep/internal/activity"
+	"github.com/arjuna-dev/sheep/internal/conversations"
+	"github.com/arjuna-dev/sheep/internal/ui"
 )
 
 // checkoutChat lists recent conversations and resumes one, optionally in a
@@ -27,7 +27,7 @@ func (a *App) checkoutChat(args []string) (string, error) {
 		return a.listChats()
 	}
 	if len(args) > 3 {
-		return "", errors.New("usage: declaw checkout chat <id> [continue|change-harness <harness>]")
+		return "", errors.New("usage: sheep checkout chat <id> [continue|change-harness <harness>]")
 	}
 
 	decorated, err := a.visibleChats()
@@ -46,7 +46,7 @@ func (a *App) checkoutChat(args []string) (string, error) {
 		case "continue":
 		case "change-harness", "harness":
 			if len(args) != 3 {
-				return harnessListOutput("usage: declaw checkout chat <id> change-harness <harness>"), nil
+				return harnessListOutput("usage: sheep checkout chat <id> change-harness <harness>"), nil
 			}
 			requested, err := activity.NormalizeHarness(args[2])
 			if err != nil {
@@ -80,7 +80,7 @@ func (a *App) checkoutChat(args []string) (string, error) {
 	// Continuing a chat is also project activity, so the project list stays in
 	// sync with what the user actually worked on.
 	if selected.Path != "" {
-		_ = a.projects.RecordActivityAtPath(selected.Path, string(targetHarness), time.Now().UTC(), "declaw checkout chat")
+		_ = a.projects.RecordActivityAtPath(selected.Path, string(targetHarness), time.Now().UTC(), "sheep checkout chat")
 	}
 
 	command := exec.Command(program, cmdArgs...)
@@ -136,7 +136,7 @@ func selectChat(decorated []conversations.Decorated, reference string) (conversa
 	}
 	if index, err := strconv.Atoi(reference); err == nil {
 		if index < 1 || index > len(decorated) {
-			return conversations.Decorated{}, fmt.Errorf("no conversation numbered %d; run declaw checkout chat to list them", index)
+			return conversations.Decorated{}, fmt.Errorf("no conversation numbered %d; run sheep checkout chat to list them", index)
 		}
 		return decorated[index-1], nil
 	}
@@ -255,7 +255,7 @@ func shortChatID(id string) string {
 	return id
 }
 
-// chatSettings implements `declaw chat-settings`, mirroring project-settings so
+// chatSettings implements `sheep chat-settings`, mirroring project-settings so
 // conversations can be pinned, ignored and renamed the same way projects are.
 func (a *App) chatSettings(args []string) (string, error) {
 	if len(args) == 0 {
@@ -307,7 +307,7 @@ func (a *App) chatSettings(args []string) (string, error) {
 			alias = strings.TrimSpace(strings.TrimPrefix(value, "alias"))
 		}
 		if alias == "" {
-			return "", errors.New("usage: declaw chat-settings <id> alias <display name>")
+			return "", errors.New("usage: sheep chat-settings <id> alias <display name>")
 		}
 		if _, err := store.SetAlias(selected.Key(), alias); err != nil {
 			return "", err

@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/arjuna-dev/sheep/internal/paths"
 	"strings"
 
-	"declaw/internal/activity"
+	"github.com/arjuna-dev/sheep/internal/activity"
 )
 
 const DefaultProvider = "codex"
@@ -31,12 +33,10 @@ type Manager struct {
 }
 
 func NewManager() (*Manager, error) {
-	configDir, err := os.UserConfigDir()
+	// Use the shared root so the declaw -> sheep migration applies here too,
+	// rather than resolving a second, stale copy of the directory.
+	root, err := paths.RootDir()
 	if err != nil {
-		return nil, err
-	}
-	root := filepath.Join(configDir, "declaw")
-	if err := os.MkdirAll(root, 0o755); err != nil {
 		return nil, err
 	}
 	return &Manager{path: filepath.Join(root, "settings.json")}, nil

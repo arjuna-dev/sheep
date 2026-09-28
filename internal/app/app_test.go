@@ -14,14 +14,14 @@ func TestInteractiveFreeTextWithQuoteBypassesCommandParser(t *testing.T) {
 	}
 	capturePath := filepath.Join(t.TempDir(), "prompt.txt")
 	fakeCodex := filepath.Join(binDir, "codex")
-	if err := os.WriteFile(fakeCodex, []byte("#!/bin/sh\nfor arg in \"$@\"; do last=\"$arg\"; done\nprintf '%s\\n' \"$last\" > \"$DECLAW_FAKE_CODEX_PROMPT\"\n"), 0o755); err != nil {
+	if err := os.WriteFile(fakeCodex, []byte("#!/bin/sh\nfor arg in \"$@\"; do last=\"$arg\"; done\nprintf '%s\\n' \"$last\" > \"$SHEEP_FAKE_CODEX_PROMPT\"\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 
 	t.Setenv("HOME", home)
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	t.Setenv("DECLAW_FAKE_CODEX_PROMPT", capturePath)
-	t.Setenv("DECLAW_LAUNCHER_INPUT", "Tell the agent it's okay")
+	t.Setenv("SHEEP_FAKE_CODEX_PROMPT", capturePath)
+	t.Setenv("SHEEP_LAUNCHER_INPUT", "Tell the agent it's okay")
 
 	settingsPath := filepath.Join(home, "Library", "Application Support", "declaw", "settings.json")
 	if err := os.MkdirAll(filepath.Dir(settingsPath), 0o755); err != nil {

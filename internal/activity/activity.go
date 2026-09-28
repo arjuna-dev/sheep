@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// Harness is the normalized name used by declaw for an agent runtime.
+// Harness is the normalized name used by sheep for an agent runtime.
 type Harness string
 
 const (
@@ -33,7 +33,7 @@ var harnessAliases = map[string]Harness{
 }
 
 // Record is the normalized activity model shared by every source adapter.
-// Adapters only read agent-owned data. Declaw stores the resulting summary in
+// Adapters only read agent-owned data. Sheep stores the resulting summary in
 // its own registry and never writes back to the source location.
 type Record struct {
 	Path       string

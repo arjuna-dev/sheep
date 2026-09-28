@@ -11,7 +11,14 @@ func RootDir() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	root := filepath.Join(configDir, "declaw")
+	root := filepath.Join(configDir, "sheep")
+	// The tool was renamed from declaw. Adopt the existing directory whole
+	// rather than stranding tracked projects, schedules, and chat state.
+	if err := migrateDir(func() (string, error) {
+		return filepath.Join(configDir, "declaw"), nil
+	}, root); err != nil {
+		return "", err
+	}
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		return "", err
 	}

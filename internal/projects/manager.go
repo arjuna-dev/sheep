@@ -14,10 +14,10 @@ import (
 	"strings"
 	"time"
 
-	"declaw/internal/activity"
-	"declaw/internal/cliargs"
-	"declaw/internal/paths"
-	"declaw/internal/settings"
+	"github.com/arjuna-dev/sheep/internal/activity"
+	"github.com/arjuna-dev/sheep/internal/cliargs"
+	"github.com/arjuna-dev/sheep/internal/paths"
+	"github.com/arjuna-dev/sheep/internal/settings"
 )
 
 type Project struct {
@@ -82,7 +82,7 @@ func (m *Manager) Create(args []string) (string, error) {
 
 	rest := fs.Args()
 	if len(rest) != 1 {
-		return "", errors.New("usage: declaw create <name> [--into <dir> | --path <dir>] [--harness <name>]")
+		return "", errors.New("usage: sheep create <name> [--into <dir> | --path <dir>] [--harness <name>]")
 	}
 
 	name := sanitizeName(rest[0])
@@ -163,9 +163,9 @@ func (m *Manager) Template(args []string) (string, error) {
 	}
 
 	if len(fs.Args()) != 0 {
-		return "", errors.New("usage: declaw template")
+		return "", errors.New("usage: sheep template")
 	}
-	return "project creation makes or registers an empty directory; declaw does not copy a workspace template.", nil
+	return "project creation makes or registers an empty directory; sheep does not copy a workspace template.", nil
 }
 
 func (m *Manager) Track(args []string) (string, error) {
@@ -183,7 +183,7 @@ func (m *Manager) Track(args []string) (string, error) {
 
 	rest := fs.Args()
 	if len(rest) != 1 {
-		return "", errors.New("usage: declaw track <name> --path <dir>")
+		return "", errors.New("usage: sheep track <name> --path <dir>")
 	}
 	if strings.TrimSpace(*path) == "" {
 		return "", errors.New("--path is required")
@@ -230,7 +230,7 @@ func (m *Manager) Track(args []string) (string, error) {
 
 func (m *Manager) List(args []string) (string, error) {
 	if len(args) != 0 {
-		return "", errors.New("usage: declaw list")
+		return "", errors.New("usage: sheep list")
 	}
 	registry, err := m.loadRegistry()
 	if err != nil {
@@ -349,7 +349,7 @@ func (p Project) DisplayName() string {
 
 func (m *Manager) Path(args []string) (string, error) {
 	if len(args) != 1 {
-		return "", errors.New("usage: declaw path <name>")
+		return "", errors.New("usage: sheep path <name>")
 	}
 	project, err := m.Get(args[0])
 	if err != nil {
@@ -359,8 +359,8 @@ func (m *Manager) Path(args []string) (string, error) {
 }
 
 func (m *Manager) Settings(args []string) (string, error) {
-	usage := "usage: declaw project-settings <name> harness [pi|hermes|codex|claude|inherit]\n       declaw project-settings <name> give alias <display name>\n       declaw project-settings <name> pin [on|off]\n       declaw project-settings <name> ignore [on|off]\n       declaw project-settings <name> path\n       declaw project-settings <name> remove"
-	legacyUsage := "usage: declaw project settings <name> provider [pi|hermes|codex|claude|inherit]\n       declaw project settings <name> codex-ui [app-server|codex|inherit]\n       declaw project settings <name> claude-ui [claude|print|inherit]"
+	usage := "usage: sheep project-settings <name> harness [pi|hermes|codex|claude|inherit]\n       sheep project-settings <name> give alias <display name>\n       sheep project-settings <name> pin [on|off]\n       sheep project-settings <name> ignore [on|off]\n       sheep project-settings <name> path\n       sheep project-settings <name> remove"
+	legacyUsage := "usage: sheep project settings <name> provider [pi|hermes|codex|claude|inherit]\n       sheep project settings <name> codex-ui [app-server|codex|inherit]\n       sheep project settings <name> claude-ui [claude|print|inherit]"
 	if len(args) == 0 || hasProjectHelpArg(args[0]) {
 		return usage, nil
 	}
@@ -448,7 +448,7 @@ func (m *Manager) Settings(args []string) (string, error) {
 		return fmt.Sprintf("project %s harness: %s", project.DisplayName(), displayHarness(string(value))), nil
 	case "alias":
 		if len(args) < 3 {
-			return "", errors.New("usage: declaw project-settings <name> give alias <display name>")
+			return "", errors.New("usage: sheep project-settings <name> give alias <display name>")
 		}
 		value := strings.TrimSpace(strings.Join(args[2:], " "))
 		if strings.ContainsAny(value, "\r\n") {
@@ -549,7 +549,7 @@ func (m *Manager) Remove(args []string) (string, error) {
 	}
 	rest := fs.Args()
 	if len(rest) != 1 {
-		return "", errors.New("usage: declaw remove <name> [--yes]")
+		return "", errors.New("usage: sheep remove <name> [--yes]")
 	}
 
 	project, err := m.Get(rest[0])
@@ -574,7 +574,7 @@ func (m *Manager) Remove(args []string) (string, error) {
 		impact := "This will delete the tracked project directory."
 		if project.Linked {
 			action = "untrack"
-			impact = "This will only remove it from declaw; the directory will stay on disk."
+			impact = "This will only remove it from sheep; the directory will stay on disk."
 		}
 		prompt := fmt.Sprintf("%s project %s at %s? %s [y/N]", strings.Title(action), project.Name, project.Path, impact)
 		if !askYesNo(prompt) {
@@ -614,7 +614,7 @@ func (m *Manager) Get(name string) (Project, error) {
 	return Project{}, fmt.Errorf("unknown project %q", name)
 }
 
-// MergeActivities updates declaw's own registry with read-only observations
+// MergeActivities updates sheep's own registry with read-only observations
 // from agent adapters. New observations become linked projects, so removing a
 // discovered project never deletes its directory.
 func (m *Manager) MergeActivities(records []activity.Record) error {
@@ -790,8 +790,8 @@ func (m *Manager) SetIgnored(name string, ignored bool) (Project, error) {
 	return project, nil
 }
 
-// RecordActivity records a declaw checkout in the same normalized fields used
-// by external activity adapters. It is a declaw-owned summary, not a source
+// RecordActivity records a sheep checkout in the same normalized fields used
+// by external activity adapters. It is a sheep-owned summary, not a source
 // session or transcript.
 func (m *Manager) RecordActivity(name, harness string, usedAt time.Time, source string) error {
 	selected, err := activity.NormalizeHarness(harness)
@@ -822,7 +822,7 @@ func (m *Manager) RecordActivity(name, harness string, usedAt time.Time, source 
 	return nil
 }
 
-// RecordActivityAtPath updates a project when a declaw-owned launch has a
+// RecordActivityAtPath updates a project when a sheep-owned launch has a
 // concrete workspace path. It intentionally does not create a project for a
 // scratch workspace; external adapters handle discovery for real agent state.
 func (m *Manager) RecordActivityAtPath(path, harness string, usedAt time.Time, source string) error {

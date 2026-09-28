@@ -1,6 +1,6 @@
-# Declaw Workspace
+# Sheep Workspace
 
-This is a declaw assistant workspace.
+This is a sheep assistant workspace.
 
 ## Structure
 
@@ -13,12 +13,12 @@ This is a declaw assistant workspace.
 
 ## Scheduling
 
-Use the global `declaw` CLI for scheduling:
+Use the global `sheep` CLI for scheduling:
 
 ```sh
-declaw schedule create <job> --provider default --project <project> --ui codex --daily 09:00 --prompt "Review this workspace."
-declaw schedule codex <job> --project <project> --ui app-server --daily 09:00 --prompt "Review this workspace."
-declaw schedule claude <job> --project <project> --ui claude --daily 09:00 --prompt "Review this workspace."
+sheep schedule create <job> --provider default --project <project> --ui codex --daily 09:00 --prompt "Review this workspace."
+sheep schedule codex <job> --project <project> --ui app-server --daily 09:00 --prompt "Review this workspace."
+sheep schedule claude <job> --project <project> --ui claude --daily 09:00 --prompt "Review this workspace."
 ```
 
-Recurring agent schedules require a declaw project. One-off agent schedules may use `--workspace` or no target.
+Recurring agent schedules require a sheep project. One-off agent schedules may use `--workspace` or no target.

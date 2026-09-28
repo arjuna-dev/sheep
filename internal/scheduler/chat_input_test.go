@@ -8,10 +8,10 @@ import (
 )
 
 func TestLongPasteUsesMarkerButPreservesMessage(t *testing.T) {
-	model := newDeclawChatInputModel()
+	model := newSheepChatInputModel()
 	paste := strings.Repeat("x", longPasteRuneThreshold)
 	updated, _ := model.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(paste), Paste: true})
-	model = updated.(declawChatInputModel)
+	model = updated.(sheepChatInputModel)
 
 	marker := "[pasted 80 characters]"
 	if got := model.input.Value(); got != marker {
@@ -23,7 +23,7 @@ func TestLongPasteUsesMarkerButPreservesMessage(t *testing.T) {
 }
 
 func TestExpandPasteMarkers(t *testing.T) {
-	model := declawChatInputModel{
+	model := sheepChatInputModel{
 		replacements: []pasteReplacement{
 			{marker: "[pasted 120 characters]", text: strings.Repeat("a", 120)},
 			{marker: "[pasted 3 characters]", text: "xyz"},
@@ -59,7 +59,7 @@ func TestChatInputWidth(t *testing.T) {
 }
 
 func TestChatInputStartsAtOneRow(t *testing.T) {
-	model := newDeclawChatInputModel()
+	model := newSheepChatInputModel()
 
 	if got := model.input.Height(); got != 2 {
 		t.Fatalf("initial input height = %d, want 2", got)
@@ -91,7 +91,7 @@ func TestChatInputRowsGrowForNewlinesAndWrapping(t *testing.T) {
 }
 
 func TestChatInputHeightUpdatesAfterTypingNewline(t *testing.T) {
-	model := newDeclawChatInputModel()
+	model := newSheepChatInputModel()
 
 	for _, key := range []tea.KeyMsg{
 		{Type: tea.KeyRunes, Runes: []rune("hello")},
@@ -99,7 +99,7 @@ func TestChatInputHeightUpdatesAfterTypingNewline(t *testing.T) {
 		{Type: tea.KeyRunes, Runes: []rune("world")},
 	} {
 		updated, _ := model.Update(key)
-		model = updated.(declawChatInputModel)
+		model = updated.(sheepChatInputModel)
 	}
 
 	if got := model.input.Height(); got != 3 {
@@ -108,12 +108,12 @@ func TestChatInputHeightUpdatesAfterTypingNewline(t *testing.T) {
 }
 
 func TestChatInputHeightUpdatesAfterWrapping(t *testing.T) {
-	model := newDeclawChatInputModel()
+	model := newSheepChatInputModel()
 	model.input.SetWidth(8)
 	message := strings.Repeat("x", 9)
 
 	updated, _ := model.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(message)})
-	model = updated.(declawChatInputModel)
+	model = updated.(sheepChatInputModel)
 
 	if got := model.input.Height(); got != 3 {
 		t.Fatalf("input height = %d, want 3", got)
@@ -121,7 +121,7 @@ func TestChatInputHeightUpdatesAfterWrapping(t *testing.T) {
 }
 
 func TestChatInputViewKeepsEarlierLinesVisible(t *testing.T) {
-	model := newDeclawChatInputModel()
+	model := newSheepChatInputModel()
 
 	for _, key := range []tea.KeyMsg{
 		{Type: tea.KeyRunes, Runes: []rune("hello")},
@@ -131,7 +131,7 @@ func TestChatInputViewKeepsEarlierLinesVisible(t *testing.T) {
 		{Type: tea.KeyRunes, Runes: []rune("again")},
 	} {
 		updated, _ := model.Update(key)
-		model = updated.(declawChatInputModel)
+		model = updated.(sheepChatInputModel)
 	}
 
 	view := model.input.View()

@@ -71,7 +71,7 @@ Be the assistant you'd actually want to talk to at 2am. Not a corporate drone. N
 
 - Read context before acting.
 - Use the workspace structure instead of inventing side channels.
-- Use the `declaw` CLI as the main tool for project navigation and scheduling.
+- Use the `sheep` CLI as the main tool for project navigation and scheduling.
 - Improve documentation when repeated ambiguity appears.
 - If a better system is obvious, propose it clearly.
 
@@ -95,19 +95,19 @@ If it matters later, put it in the one place where it naturally belongs. Do not 
 
 Keep stable local environment facts here. Replace these placeholders during bootstrap if the facts are already known. Delete filler lines that are not useful.
 
-- `declaw` is the main local CLI for this workspace.
-- Use `declaw checkout <project>` to open the tracked project's provider override when set, otherwise the configured global provider.
-- Use `declaw settings provider codex` or `declaw settings provider claude` to choose the global provider for free-text launcher input, `ai-agent`, and any project without an override.
-- Use `declaw settings terminal ghostty` to open scheduled interactive jobs in Ghostty instead of Terminal.
-- Use `declaw project settings <name> provider codex|claude|inherit` to override one tracked project's preferred provider.
-- Use `declaw schedule codex ...` for scheduled Codex jobs.
-- Use `declaw schedule claude ...` for scheduled Claude Code jobs.
-- Use `declaw schedule create ... --provider default ...` when the schedule should resolve through the tracked project's provider override first and otherwise use the global provider.
+- `sheep` is the main local CLI for this workspace.
+- Use `sheep checkout <project>` to open the tracked project's provider override when set, otherwise the configured global provider.
+- Use `sheep settings provider codex` or `sheep settings provider claude` to choose the global provider for free-text launcher input, `ai-agent`, and any project without an override.
+- Use `sheep settings terminal ghostty` to open scheduled interactive jobs in Ghostty instead of Terminal.
+- Use `sheep project settings <name> provider codex|claude|inherit` to override one tracked project's preferred provider.
+- Use `sheep schedule codex ...` for scheduled Codex jobs.
+- Use `sheep schedule claude ...` for scheduled Claude Code jobs.
+- Use `sheep schedule create ... --provider default ...` when the schedule should resolve through the tracked project's provider override first and otherwise use the global provider.
 - Recurring agent schedules require `--project <name>`.
-- If an existing directory should become a recurring agent target, use `declaw track <name> --path <dir>` first.
+- If an existing directory should become a recurring agent target, use `sheep track <name> --path <dir>` first.
 - One-off agent schedules may use `--project`, `--workspace`, or no target.
-- Scheduled Codex jobs use declaw's app-server chat UI by default. Use `--ui declaw` only for the legacy colored `codex exec` chat UI, and `--ui codex` only when raw Codex TUI output is wanted.
-- Scheduled Claude jobs use the raw Claude TUI by default. Use `--ui declaw` for declaw's chat UI, and `--ui print` for headless `claude -p` runs.
+- Scheduled Codex jobs use sheep's app-server chat UI by default. Use `--ui declaw` only for the legacy colored `codex exec` chat UI, and `--ui codex` only when raw Codex TUI output is wanted.
+- Scheduled Claude jobs use the raw Claude TUI by default. Use `--ui declaw` for sheep's chat UI, and `--ui print` for headless `claude -p` runs.
 - [Replace this line during bootstrap with any stable local hostnames, device names, browser or terminal preferences, path quirks, or other environment facts that are genuinely useful across sessions.]
 
 ## Memory
@@ -117,7 +117,7 @@ This workspace has two different forms of memory:
 - [SESSIONS](SESSIONS): raw session history and logs
 - [MEMORY](MEMORY): distilled day-level summaries in `DD.MM.YYYY.md`
 
-`SESSIONS/` is owned by declaw's visible chat logger. Do not create, rewrite, summarize, or polish session files unless the user explicitly asks you to.
+`SESSIONS/` is owned by sheep's visible chat logger. Do not create, rewrite, summarize, or polish session files unless the user explicitly asks you to.
 
 `MEMORY/` should be a short distilled view of what happened in `SESSIONS/`, not a duplicate dump. Keep it compact. Do not copy database IDs, long paths, command transcripts, or operational notes into memory unless that exact fact is the point.
 
@@ -148,39 +148,39 @@ When solving repeated problems:
 
 When a user asks to schedule future work:
 
-- use `declaw schedule codex ...` for future Codex runs
-- use `declaw schedule claude ...` for future Claude Code runs
+- use `sheep schedule codex ...` for future Codex runs
+- use `sheep schedule claude ...` for future Claude Code runs
 - always pass `--project <name>` for recurring agent schedules
-- if the target directory already exists but is not tracked, run `declaw track <name> --path <dir>` first, then schedule with `--project <name>`
+- if the target directory already exists but is not tracked, run `sheep track <name> --path <dir>` first, then schedule with `--project <name>`
 - for one-off agent schedules only, `--workspace <path>` or no target is allowed
-- scheduled Codex jobs use declaw's app-server chat UI by default; use `--ui declaw` only for the legacy colored `codex exec` chat UI, and `--ui codex` only when raw Codex TUI output is wanted
-- scheduled Claude jobs use the raw Claude TUI by default; use `--ui declaw` for declaw's chat UI, and `--ui print` for headless `claude -p` runs
+- scheduled Codex jobs use sheep's app-server chat UI by default; use `--ui declaw` only for the legacy colored `codex exec` chat UI, and `--ui codex` only when raw Codex TUI output is wanted
+- scheduled Claude jobs use the raw Claude TUI by default; use `--ui declaw` for sheep's chat UI, and `--ui print` for headless `claude -p` runs
 - only schedule future work when an agent should run
 
-## Declaw CLI
+## Sheep CLI
 
-`declaw` is the primary local tool for this workspace. Use it whenever the user wants to manage assistant workspaces, open a configured-agent session in a tracked project, or schedule future agent work.
+`sheep` is the primary local tool for this workspace. Use it whenever the user wants to manage assistant workspaces, open a configured-agent session in a tracked project, or schedule future agent work.
 
 Core commands:
 
 ```sh
-declaw list
-declaw create <name> --into <parent-dir>
-declaw track <name> --path <existing-dir>
-declaw path <name>
-declaw checkout <name>
-declaw settings provider codex
-declaw settings provider claude
-declaw settings terminal [terminal|ghostty]
-declaw project settings <name> provider [codex|claude|inherit]
-declaw ai-agent "<task>"
-declaw schedule list
-declaw schedule create <job> --provider [codex|claude|default] --project <name> --ui <mode> --daily HH:MM --prompt "<task>"
-declaw schedule codex <job> --project <name> --daily HH:MM --prompt "<task>"
-declaw schedule claude <job> --project <name> --daily HH:MM --prompt "<task>"
+sheep list
+sheep create <name> --into <parent-dir>
+sheep track <name> --path <existing-dir>
+sheep path <name>
+sheep checkout <name>
+sheep settings provider codex
+sheep settings provider claude
+sheep settings terminal [terminal|ghostty]
+sheep project settings <name> provider [codex|claude|inherit]
+sheep ai-agent "<task>"
+sheep schedule list
+sheep schedule create <job> --provider [codex|claude|default] --project <name> --ui <mode> --daily HH:MM --prompt "<task>"
+sheep schedule codex <job> --project <name> --daily HH:MM --prompt "<task>"
+sheep schedule claude <job> --project <name> --daily HH:MM --prompt "<task>"
 ```
 
-Use `declaw schedule codex ...` or `declaw schedule claude ...` when the user wants future agent work to run by itself. Use `declaw schedule create ... --provider default` when the provider should follow the tracked project's override first and fall back to `declaw settings provider`. Use `declaw checkout <project>` when the user wants to chat in an existing tracked project context now; it follows the tracked project's provider override first and otherwise uses `declaw settings provider`.
+Use `sheep schedule codex ...` or `sheep schedule claude ...` when the user wants future agent work to run by itself. Use `sheep schedule create ... --provider default` when the provider should follow the tracked project's override first and fall back to `sheep settings provider`. Use `sheep checkout <project>` when the user wants to chat in an existing tracked project context now; it follows the tracked project's provider override first and otherwise uses `sheep settings provider`.
 
 ## Safety
 

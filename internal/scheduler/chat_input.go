@@ -15,7 +15,7 @@ import (
 
 const longPasteRuneThreshold = 80
 
-type declawChatInputResult struct {
+type sheepChatInputResult struct {
 	Message string
 	Display string
 }
@@ -25,7 +25,7 @@ type pasteReplacement struct {
 	text   string
 }
 
-type declawChatInputModel struct {
+type sheepChatInputModel struct {
 	input        textarea.Model
 	submitted    bool
 	cancelled    bool
@@ -33,42 +33,42 @@ type declawChatInputModel struct {
 	width        int
 }
 
-func readDeclawChatInput() (declawChatInputResult, error) {
+func readSheepChatInput() (sheepChatInputResult, error) {
 	if !stdinIsTerminal() {
 		fmt.Print(colorize("\nYou > ", ansiBlue))
 		line, err := bufio.NewReader(os.Stdin).ReadString('\n')
 		if err != nil {
 			if errors.Is(err, os.ErrClosed) || errors.Is(err, io.EOF) {
-				return declawChatInputResult{}, io.EOF
+				return sheepChatInputResult{}, io.EOF
 			}
-			return declawChatInputResult{}, err
+			return sheepChatInputResult{}, err
 		}
 		message := strings.TrimSpace(line)
-		return declawChatInputResult{Message: message, Display: message}, nil
+		return sheepChatInputResult{Message: message, Display: message}, nil
 	}
 
-	model := newDeclawChatInputModel()
+	model := newSheepChatInputModel()
 	program := tea.NewProgram(model)
 	result, err := program.Run()
 	if err != nil {
-		return declawChatInputResult{}, err
+		return sheepChatInputResult{}, err
 	}
-	finalModel, ok := result.(declawChatInputModel)
+	finalModel, ok := result.(sheepChatInputModel)
 	if !ok {
-		return declawChatInputResult{}, errors.New("chat input returned unexpected model")
+		return sheepChatInputResult{}, errors.New("chat input returned unexpected model")
 	}
 	if finalModel.cancelled {
-		return declawChatInputResult{}, io.EOF
+		return sheepChatInputResult{}, io.EOF
 	}
 	display := strings.TrimSpace(finalModel.input.Value())
 	message := strings.TrimSpace(finalModel.expandPasteMarkers(display))
-	return declawChatInputResult{Message: message, Display: display}, nil
+	return sheepChatInputResult{Message: message, Display: display}, nil
 }
 
-func newDeclawChatInputModel() declawChatInputModel {
+func newSheepChatInputModel() sheepChatInputModel {
 	ti := textarea.New()
 	ti.Focus()
-	ti.Placeholder = "Message declaw..."
+	ti.Placeholder = "Message sheep..."
 	ti.CharLimit = 20000
 	ti.SetWidth(90)
 	ti.SetHeight(2)
@@ -81,14 +81,14 @@ func newDeclawChatInputModel() declawChatInputModel {
 	ti.FocusedStyle.CursorLine = lipgloss.NewStyle()
 	ti.BlurredStyle.CursorLine = lipgloss.NewStyle()
 	ti.KeyMap.InsertNewline.SetKeys("ctrl+j")
-	return declawChatInputModel{input: ti, width: 90}
+	return sheepChatInputModel{input: ti, width: 90}
 }
 
-func (m declawChatInputModel) Init() tea.Cmd {
+func (m sheepChatInputModel) Init() tea.Cmd {
 	return textarea.Blink
 }
 
-func (m declawChatInputModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+func (m sheepChatInputModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
@@ -127,7 +127,7 @@ func (m declawChatInputModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-func (m declawChatInputModel) View() string {
+func (m sheepChatInputModel) View() string {
 	if m.submitted || m.cancelled {
 		return ""
 	}
@@ -135,11 +135,11 @@ func (m declawChatInputModel) View() string {
 	return "\n" + m.input.View() + "\n" + hint
 }
 
-func (m *declawChatInputModel) updateInputHeight() {
+func (m *sheepChatInputModel) updateInputHeight() {
 	m.input.SetHeight(chatInputHeight(m.input.Value(), m.input.Width()))
 }
 
-func (m declawChatInputModel) expandPasteMarkers(display string) string {
+func (m sheepChatInputModel) expandPasteMarkers(display string) string {
 	message := display
 	for _, replacement := range m.replacements {
 		message = strings.Replace(message, replacement.marker, replacement.text, 1)

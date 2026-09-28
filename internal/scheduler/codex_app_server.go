@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"declaw/internal/settings"
+	"github.com/arjuna-dev/sheep/internal/settings"
 )
 
 type codexAppServerClient struct {
@@ -48,23 +48,23 @@ func runCodexAppServerChat(prompt, workspace, jobName string, extraEnv map[strin
 		return errors.New("codex command not found in PATH")
 	}
 	logPath := filepath.Join(os.TempDir(), "declaw-codex-app-server.err.log")
-	if runDir := envValue(extraEnv, "DECLAW_RUN_DIR"); strings.TrimSpace(runDir) != "" {
+	if runDir := envValue(extraEnv, "SHEEP_RUN_DIR"); strings.TrimSpace(runDir) != "" {
 		logPath = filepath.Join(runDir, "codex-app-server.err.log")
 	}
 
 	fmt.Println("declaw")
 	fmt.Println()
 
-	agentName := declawAgentName(workspace)
+	agentName := sheepAgentName(workspace)
 	stateless := codexAppServerStateless(extraEnv)
 	if !stateless {
-		printRecentDeclawChatHistory(workspace, agentName, declawChatHistoryLimit, "")
+		printRecentSheepChatHistory(workspace, agentName, sheepChatHistoryLimit, "")
 	}
 
 	transcriptPath := ""
 	if !stateless && strings.TrimSpace(prompt) != "" {
 		var err error
-		transcriptPath, err = startDeclawChatTranscript(workspace, jobName, prompt)
+		transcriptPath, err = startSheepChatTranscript(workspace, jobName, prompt)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "warning: could not create visible chat transcript: %s\n", err)
 		}
@@ -86,17 +86,17 @@ func runCodexAppServerChat(prompt, workspace, jobName string, extraEnv map[strin
 		if err != nil {
 			return err
 		}
-		_ = markRunComplete(completionRoot(extraEnv), sanitizeName(jobName), envValue(extraEnv, "DECLAW_TRIGGER_KIND"), "Codex app-server", "")
+		_ = markRunComplete(completionRoot(extraEnv), sanitizeName(jobName), envValue(extraEnv, "SHEEP_TRIGGER_KIND"), "Codex app-server", "")
 		if displayMessage != "" {
-			printDeclawChatMessage(agentName, displayMessage, "")
+			printSheepChatMessage(agentName, displayMessage, "")
 			if transcriptPath != "" {
-				_ = appendDeclawChatMessage(transcriptPath, agentName, displayMessage)
+				_ = appendSheepChatMessage(transcriptPath, agentName, displayMessage)
 			}
 		}
 	}
 
 	for {
-		input, err := readDeclawChatInput()
+		input, err := readSheepChatInput()
 		if err != nil {
 			if errors.Is(err, io.EOF) {
 				return nil
@@ -132,12 +132,12 @@ func runCodexAppServerChat(prompt, workspace, jobName string, extraEnv map[strin
 
 		if transcriptPath == "" && !stateless {
 			var err error
-			transcriptPath, err = startDeclawChatTranscript(workspace, jobName, message)
+			transcriptPath, err = startSheepChatTranscript(workspace, jobName, message)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "warning: could not create visible chat transcript: %s\n", err)
 			}
 		} else if transcriptPath != "" {
-			_ = appendDeclawChatMessage(transcriptPath, "User", message)
+			_ = appendSheepChatMessage(transcriptPath, "User", message)
 		}
 		displayMessage, err := client.runTurn(threadID, message)
 		if err != nil {
@@ -146,9 +146,9 @@ func runCodexAppServerChat(prompt, workspace, jobName string, extraEnv map[strin
 			continue
 		}
 		if displayMessage != "" {
-			printDeclawChatMessage(agentName, displayMessage, "")
+			printSheepChatMessage(agentName, displayMessage, "")
 			if transcriptPath != "" {
-				_ = appendDeclawChatMessage(transcriptPath, agentName, displayMessage)
+				_ = appendSheepChatMessage(transcriptPath, agentName, displayMessage)
 			}
 		}
 	}
@@ -261,7 +261,7 @@ func (c *codexAppServerClient) startThread(workspace string, stateless bool) (st
 }
 
 func codexAppServerStateless(extraEnv map[string]string) bool {
-	return envValue(extraEnv, "DECLAW_CODEX_STATELESS") == "1"
+	return envValue(extraEnv, "SHEEP_CODEX_STATELESS") == "1"
 }
 
 func (c *codexAppServerClient) runTurn(threadID, prompt string) (string, error) {
@@ -497,7 +497,7 @@ func (c *codexAppServerClient) handleServerRequest(msg codexAppServerMessage) er
 	case "item/permissions/requestApproval":
 		return c.handlePermissionsApproval(msg)
 	default:
-		return c.respondError(msg.ID, -32601, "declaw does not implement "+msg.Method)
+		return c.respondError(msg.ID, -32601, "sheep does not implement "+msg.Method)
 	}
 }
 

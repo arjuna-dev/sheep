@@ -9,13 +9,13 @@ import (
 	"strings"
 	"time"
 
-	"declaw/internal/activity"
+	"github.com/arjuna-dev/sheep/internal/activity"
 )
 
 // The SQLite-backed readers shell out to sqlite3 in readonly mode, matching the
-// approach already used by internal/activity. This keeps declaw from linking a
+// approach already used by internal/activity. This keeps sheep from linking a
 // database driver into an agent's private store, and readonly mode guarantees
-// declaw can never corrupt real conversation history.
+// sheep can never corrupt real conversation history.
 
 func commandExists(program string) bool {
 	_, err := exec.LookPath(program)
@@ -314,7 +314,7 @@ func antigravityWorkspacePath(raw string) string {
 }
 
 // Load returns the stored preview only. The full step history is protobuf in a
-// private schema, so declaw does not attempt to decode it; same-harness resume
+// private schema, so sheep does not attempt to decode it; same-harness resume
 // still works natively via ResumeCommand, and cross-harness handoff carries the
 // preview plus the working directory.
 func (r *antigravityReader) Load(conversation Conversation) (Transcript, error) {

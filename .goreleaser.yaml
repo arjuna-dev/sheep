@@ -1,0 +1,78 @@
+version: 2
+
+project_name: sheep
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: sheep
+    main: ./cmd/sheep
+    binary: sheep
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - darwin
+      - linux
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w
+      - -X main.version={{.Version}}
+      - -X main.commit={{.Commit}}
+      - -X main.date={{.Date}}
+
+archives:
+  - id: sheep
+    formats: [tar.gz]
+    name_template: >-
+      {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}
+    files:
+      - LICENSE
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-next"
+
+changelog:
+  sort: asc
+  use: github
+  groups:
+    - title: Features
+      regexp: '^.*?feat(\(.+\))??!?:.+$'
+      order: 0
+    - title: Fixes
+      regexp: '^.*?fix(\(.+\))??!?:.+$'
+      order: 1
+    - title: Others
+      order: 999
+  filters:
+    exclude:
+      - '^docs:'
+      - '^test:'
+      - '^chore:'
+
+brews:
+  - name: sheep
+    repository:
+      owner: arjuna-dev
+      name: homebrew-tap
+    directory: Formula
+    homepage: https://github.com/arjuna-dev/sheep
+    description: Manage assistant workspaces, projects, and cross-harness agent conversations
+    license: MIT
+    # The scheduler drives macOS launchd, so the formula targets macOS.
+    test: |
+      system "#{bin}/sheep", "--version"
+
+release:
+  github:
+    owner: arjuna-dev
+    name: sheep
+  draft: false
+  prerelease: auto

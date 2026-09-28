@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"declaw/internal/activity"
+	"github.com/arjuna-dev/sheep/internal/activity"
 )
 
 // hermesReader reads Hermes Agent sessions.

@@ -1,4 +1,4 @@
-module declaw
+module github.com/arjuna-dev/sheep
 
 go 1.22
 

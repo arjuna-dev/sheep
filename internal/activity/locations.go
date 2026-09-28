@@ -55,7 +55,7 @@ func knownDataLocations(harness Harness) []string {
 	}
 	switch harness {
 	case Pi:
-		addEnv("DECLAW_PI_HOME", "PI_CODING_AGENT_DIR", "PI_HOME", "PI_CONFIG_DIR", "PI_DATA_DIR")
+		addEnv("SHEEP_PI_HOME", "PI_CODING_AGENT_DIR", "PI_HOME", "PI_CONFIG_DIR", "PI_DATA_DIR")
 		piHome := filepath.Join(home, ".pi")
 		add(
 			filepath.Join(piHome, "agent", "sessions"),
@@ -69,7 +69,7 @@ func knownDataLocations(harness Harness) []string {
 			filepath.Join(applicationSupport, "pi", "sessions"),
 		)
 	case Hermes:
-		addEnv("DECLAW_HERMES_HOME", "HERMES_HOME", "HERMES_AGENT_HOME", "HERMES_CONFIG_DIR", "HERMES_DATA_DIR", "HERMES_STATE_DIR")
+		addEnv("SHEEP_HERMES_HOME", "HERMES_HOME", "HERMES_AGENT_HOME", "HERMES_CONFIG_DIR", "HERMES_DATA_DIR", "HERMES_STATE_DIR")
 		hermesHome := filepath.Join(home, ".hermes")
 		add(
 			filepath.Join(hermesHome, "sessions"),
@@ -91,7 +91,7 @@ func knownDataLocations(harness Harness) []string {
 			filepath.Join(applicationSupport, "com.hermes.agent", "sessions"),
 		)
 	case Codex:
-		addEnv("DECLAW_CODEX_HOME", "CODEX_HOME", "CODEX_CONFIG_DIR", "CODEX_DATA_DIR")
+		addEnv("SHEEP_CODEX_HOME", "CODEX_HOME", "CODEX_CONFIG_DIR", "CODEX_DATA_DIR")
 		codexHome := filepath.Join(home, ".codex")
 		add(
 			filepath.Join(codexHome, "sessions"),
@@ -112,7 +112,7 @@ func knownDataLocations(harness Harness) []string {
 			filepath.Join(applicationSupport, "Codex App Base", "Default", "Sessions"),
 		)
 	case Claude:
-		addEnv("DECLAW_CLAUDE_HOME", "CLAUDE_CONFIG_DIR", "CLAUDE_HOME", "CLAUDE_DATA_DIR", "CLAUDE_STATE_DIR")
+		addEnv("SHEEP_CLAUDE_HOME", "CLAUDE_CONFIG_DIR", "CLAUDE_HOME", "CLAUDE_DATA_DIR", "CLAUDE_STATE_DIR")
 		claudeHome := filepath.Join(home, ".claude")
 		add(
 			filepath.Join(claudeHome, "projects"),
@@ -132,7 +132,7 @@ func knownDataLocations(harness Harness) []string {
 			filepath.Join(applicationSupport, "Claude Code", "projects"),
 		)
 	case OpenCode:
-		addEnv("DECLAW_OPENCODE_HOME", "OPENCODE_HOME", "OPENCODE_CONFIG_DIR", "OPENCODE_DATA_DIR")
+		addEnv("SHEEP_OPENCODE_HOME", "OPENCODE_HOME", "OPENCODE_CONFIG_DIR", "OPENCODE_DATA_DIR")
 		add(
 			filepath.Join(dataHome, "opencode", "opencode.db"),
 			filepath.Join(dataHome, "opencode", "storage"),
@@ -141,7 +141,7 @@ func knownDataLocations(harness Harness) []string {
 			filepath.Join(applicationSupport, "opencode"),
 		)
 	case Antigravity:
-		addEnv("DECLAW_ANTIGRAVITY_HOME", "ANTIGRAVITY_HOME", "ANTIGRAVITY_CONFIG_DIR", "GEMINI_HOME")
+		addEnv("SHEEP_ANTIGRAVITY_HOME", "ANTIGRAVITY_HOME", "ANTIGRAVITY_CONFIG_DIR", "GEMINI_HOME")
 		antigravityCLI := filepath.Join(home, ".gemini", "antigravity-cli")
 		add(
 			filepath.Join(antigravityCLI, "conversation_summaries.db"),
@@ -156,12 +156,12 @@ func knownDataLocations(harness Harness) []string {
 	// A generic override is useful for test fixtures and unusual installations.
 	// Harness-specific overrides take precedence in real installations and keep
 	// one agent's private state from being interpreted as another agent's data.
-	for _, raw := range strings.Split(os.Getenv("DECLAW_ACTIVITY_PATHS"), string(os.PathListSeparator)) {
+	for _, raw := range strings.Split(os.Getenv("SHEEP_ACTIVITY_PATHS"), string(os.PathListSeparator)) {
 		if strings.TrimSpace(raw) != "" {
 			candidates = append(candidates, raw)
 		}
 	}
-	harnessEnv := "DECLAW_" + strings.ToUpper(string(harness)) + "_ACTIVITY_PATHS"
+	harnessEnv := "SHEEP_" + strings.ToUpper(string(harness)) + "_ACTIVITY_PATHS"
 	for _, raw := range strings.Split(os.Getenv(harnessEnv), string(os.PathListSeparator)) {
 		if strings.TrimSpace(raw) != "" {
 			candidates = append(candidates, raw)

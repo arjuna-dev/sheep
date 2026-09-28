@@ -2,9 +2,9 @@
 // supported harness and renders them into a portable transcript.
 //
 // Declaw never writes into an agent's own session storage. Readers open agent
-// data read-only, and any state declaw needs (pins, ignores, harness overrides)
-// lives in declaw's own registry. This keeps each harness free to change its
-// private on-disk format without declaw corrupting real history.
+// data read-only, and any state sheep needs (pins, ignores, harness overrides)
+// lives in sheep's own registry. This keeps each harness free to change its
+// private on-disk format without sheep corrupting real history.
 package conversations
 
 import (
@@ -14,11 +14,11 @@ import (
 	"sync"
 	"time"
 
-	"declaw/internal/activity"
+	"github.com/arjuna-dev/sheep/internal/activity"
 )
 
 // Conversation is the normalized summary of a single chat session. It is what
-// `declaw checkout chat` lists, and it carries just enough to locate the full
+// `sheep checkout chat` lists, and it carries just enough to locate the full
 // transcript later without holding every message in memory.
 type Conversation struct {
 	// ID is the harness-native session identifier.
@@ -42,7 +42,7 @@ type Conversation struct {
 	Compacted bool
 }
 
-// Key is the stable identity of a conversation across declaw runs. Session IDs
+// Key is the stable identity of a conversation across sheep runs. Session IDs
 // are only unique within a harness, so the harness is part of the key.
 func (c Conversation) Key() string {
 	return string(c.Harness) + ":" + c.ID
@@ -79,14 +79,14 @@ type Reader interface {
 
 // Resumer describes how to re-enter a conversation in its own harness. Native
 // resume is always preferred over transcript injection because it preserves
-// full fidelity, including tool calls declaw cannot represent.
+// full fidelity, including tool calls sheep cannot represent.
 type Resumer interface {
 	// ResumeCommand returns the program and arguments that reopen the given
 	// conversation natively. An error means the harness cannot resume by ID.
 	ResumeCommand(conversation Conversation) (string, []string, error)
 }
 
-// Registry holds the reader for every harness declaw knows about.
+// Registry holds the reader for every harness sheep knows about.
 type Registry struct {
 	readers []Reader
 }

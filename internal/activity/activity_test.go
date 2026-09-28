@@ -65,8 +65,8 @@ func TestDefaultDetectorFindsPiSessionFromCustomHome(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("HOME", home)
-	t.Setenv("DECLAW_ACTIVITY_PATHS", "")
-	t.Setenv("DECLAW_PI_ACTIVITY_PATHS", "")
+	t.Setenv("SHEEP_ACTIVITY_PATHS", "")
+	t.Setenv("SHEEP_PI_ACTIVITY_PATHS", "")
 
 	records, err := DefaultDetector().Discover()
 	if err != nil {
@@ -83,8 +83,8 @@ func TestDefaultDetectorFindsPiSessionFromCustomHome(t *testing.T) {
 func TestKnownDataLocationsHonorHarnessSpecificOverride(t *testing.T) {
 	custom := filepath.Join(t.TempDir(), "pi-data")
 	t.Setenv("HOME", t.TempDir())
-	t.Setenv("DECLAW_ACTIVITY_PATHS", "")
-	t.Setenv("DECLAW_PI_ACTIVITY_PATHS", custom)
+	t.Setenv("SHEEP_ACTIVITY_PATHS", "")
+	t.Setenv("SHEEP_PI_ACTIVITY_PATHS", custom)
 	locations := KnownDataLocations("pi")
 	for _, location := range locations {
 		if location == custom {

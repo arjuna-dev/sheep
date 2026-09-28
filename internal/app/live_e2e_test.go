@@ -11,11 +11,11 @@ import (
 )
 
 func TestLiveAIAgentResponseE2E(t *testing.T) {
-	if os.Getenv("DECLAW_RUN_LIVE_E2E") == "" {
-		t.Skip("set DECLAW_RUN_LIVE_E2E=1 to run live provider tests")
+	if os.Getenv("SHEEP_RUN_LIVE_E2E") == "" {
+		t.Skip("set SHEEP_RUN_LIVE_E2E=1 to run live provider tests")
 	}
 
-	provider := strings.TrimSpace(strings.ToLower(os.Getenv("DECLAW_LIVE_PROVIDER")))
+	provider := strings.TrimSpace(strings.ToLower(os.Getenv("SHEEP_LIVE_PROVIDER")))
 	if provider == "" {
 		provider = "codex"
 	}
@@ -25,7 +25,7 @@ func TestLiveAIAgentResponseE2E(t *testing.T) {
 		"claude": "claude",
 	}[provider]
 	if ui == "" {
-		t.Fatalf("DECLAW_LIVE_PROVIDER must be codex or claude, got %q", provider)
+		t.Fatalf("SHEEP_LIVE_PROVIDER must be codex or claude, got %q", provider)
 	}
 	if _, err := exec.LookPath(provider); err != nil {
 		t.Skipf("%s not found in PATH: %v", provider, err)
@@ -50,8 +50,8 @@ func TestLiveAIAgentResponseE2E(t *testing.T) {
 }
 
 func TestLiveClaudeSchedulePrintE2E(t *testing.T) {
-	if os.Getenv("DECLAW_RUN_LIVE_SCHEDULE_E2E") == "" {
-		t.Skip("set DECLAW_RUN_LIVE_SCHEDULE_E2E=1 to run the live schedule test")
+	if os.Getenv("SHEEP_RUN_LIVE_SCHEDULE_E2E") == "" {
+		t.Skip("set SHEEP_RUN_LIVE_SCHEDULE_E2E=1 to run the live schedule test")
 	}
 	if runtime.GOOS != "darwin" {
 		t.Skip("launchd schedule test only runs on macOS")
@@ -80,7 +80,7 @@ func TestLiveClaudeSchedulePrintE2E(t *testing.T) {
 		"--workspace", workspace,
 		"--ui", "print",
 		"--at", scheduledAt,
-		"--prompt", "Reply with exactly "+token+" and run declaw schedule complete --summary "+token+" exactly once before your final answer.",
+		"--prompt", "Reply with exactly "+token+" and run sheep schedule complete --summary "+token+" exactly once before your final answer.",
 		"--stdout", stdoutLog,
 		"--stderr", stderrLog,
 		"--env", "HOME="+home,

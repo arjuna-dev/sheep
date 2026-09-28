@@ -13,7 +13,7 @@ import (
 )
 
 // The SQLite adapter is intentionally shell-backed. macOS ships sqlite3, and
-// using its readonly mode lets declaw inspect agent databases without linking
+// using its readonly mode lets sheep inspect agent databases without linking
 // to or mutating an agent's database driver.
 type sqliteSource struct {
 	harness Harness

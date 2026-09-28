@@ -224,7 +224,7 @@ func TestRenderTranscriptKeepsMostRecentTurns(t *testing.T) {
 }
 
 func TestStorePinIgnoreAndAliasRoundTrip(t *testing.T) {
-	t.Setenv("DECLAW_HOME", t.TempDir())
+	t.Setenv("SHEEP_HOME", t.TempDir())
 	store, err := NewStore()
 	if err != nil {
 		t.Fatalf("NewStore() error: %v", err)

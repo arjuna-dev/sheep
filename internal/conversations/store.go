@@ -9,19 +9,19 @@ import (
 	"strings"
 	"time"
 
-	"declaw/internal/paths"
+	"github.com/arjuna-dev/sheep/internal/paths"
 )
 
-// Settings is declaw's own per-conversation state. Agent stores are read-only
+// Settings is sheep's own per-conversation state. Agent stores are read-only
 // to declaw, so pins, ignores and aliases live here instead, keyed by
 // harness:session-id.
 type Settings struct {
 	Alias   string `json:"alias,omitempty"`
 	Pinned  bool   `json:"pinned,omitempty"`
 	Ignored bool   `json:"ignored,omitempty"`
-	// LastCheckoutAt records the last time declaw opened this conversation.
+	// LastCheckoutAt records the last time sheep opened this conversation.
 	LastCheckoutAt time.Time `json:"last_checkout_at,omitempty"`
-	// LastHarness is the harness declaw most recently opened it with, which can
+	// LastHarness is the harness sheep most recently opened it with, which can
 	// differ from the origin harness after a cross-harness checkout.
 	LastHarness string `json:"last_harness,omitempty"`
 }
@@ -30,7 +30,7 @@ type settingsRegistry struct {
 	Conversations map[string]Settings `json:"conversations"`
 }
 
-// Store persists per-conversation declaw settings.
+// Store persists per-conversation sheep settings.
 type Store struct {
 	path string
 }
@@ -132,7 +132,7 @@ func (s *Store) SetAlias(key, alias string) (Settings, error) {
 	return s.update(key, func(settings *Settings) { settings.Alias = strings.TrimSpace(alias) })
 }
 
-// RecordCheckout notes that declaw opened a conversation, and with which
+// RecordCheckout notes that sheep opened a conversation, and with which
 // harness. This is what lets a cross-harness chat keep showing up under the
 // harness the user actually continued it in.
 func (s *Store) RecordCheckout(key, harness string, at time.Time) error {
@@ -145,7 +145,7 @@ func (s *Store) RecordCheckout(key, harness string, at time.Time) error {
 	return err
 }
 
-// Decorated is a conversation joined with declaw's stored settings.
+// Decorated is a conversation joined with sheep's stored settings.
 type Decorated struct {
 	Conversation
 	Settings Settings

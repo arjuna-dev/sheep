@@ -19,18 +19,20 @@ import (
 	"strings"
 	"time"
 
-	"declaw/internal/activity"
-	"declaw/internal/cliargs"
-	"declaw/internal/instructions"
-	"declaw/internal/paths"
-	"declaw/internal/projects"
-	"declaw/internal/settings"
+	"github.com/arjuna-dev/sheep/internal/activity"
+	"github.com/arjuna-dev/sheep/internal/cliargs"
+	"github.com/arjuna-dev/sheep/internal/instructions"
+	"github.com/arjuna-dev/sheep/internal/paths"
+	"github.com/arjuna-dev/sheep/internal/projects"
+	"github.com/arjuna-dev/sheep/internal/settings"
 )
 
 const (
-	labelPrefix   = "com.declaw"
-	promptEnvKey  = "DECLAW_SCHEDULE_PROMPT"
-	launchctlPath = "/bin/launchctl"
+	labelPrefix = "com.sheep"
+	// legacyLabelPrefix matches jobs installed before the rename to sheep.
+	legacyLabelPrefix = "com.declaw"
+	promptEnvKey      = "SHEEP_SCHEDULE_PROMPT"
+	launchctlPath     = "/bin/launchctl"
 )
 
 const scheduledCodexPromptIntro = "You are running as a scheduled Codex job."
@@ -43,7 +45,7 @@ const scheduledCodexChatHandoff = "When the initial scheduled work is done, answ
 
 const scheduledCodexLocalToolPrefix = "For scheduled non-interactive local CLI checks, prefer command flags over prompts. If using `gog` and `GOG_ACCOUNT` is set, pass `--account \"$GOG_ACCOUNT\"` explicitly; `gog` does not use that environment variable as the default account selector. Also pass `--no-input` for read-only scheduled checks so failures are explicit instead of waiting for terminal input."
 
-const scheduledCompletionInstruction = "When the main task is successfully complete, run `declaw schedule complete` exactly once before your final answer. Do not run it early. Do not run it if the task failed or is still incomplete."
+const scheduledCompletionInstruction = "When the main task is successfully complete, run `sheep schedule complete` exactly once before your final answer. Do not run it early. Do not run it if the task failed or is still incomplete."
 
 const rawUISessionTranscriptInstruction = "For this raw agent UI session, maintain a transcript in the current workspace: create/open a session transcript file under SESSIONS/; append each user-visible response as the session progresses; do not include command outcomes or file changes; update the file before final response."
 
@@ -78,11 +80,11 @@ func codexExecArgs(mode string) []string {
 
 var declawSpinnerFrames = []string{"|", "/", "-", "\\"}
 
-const declawChatHistoryLimit = 3
+const sheepChatHistoryLimit = 3
 
 const defaultDeclawAgentColor = "green"
 
-var declawAgentColors = []struct {
+var sheepAgentColors = []struct {
 	Name string
 	ANSI string
 }{
@@ -229,7 +231,7 @@ func (m *Manager) internal(args []string) (string, error) {
 
 func (m *Manager) list(args []string) (string, error) {
 	if len(args) != 0 {
-		return "", errors.New("usage: declaw schedule list")
+		return "", errors.New("usage: sheep schedule list")
 	}
 	store, err := m.loadJobs()
 	if err != nil {
@@ -279,7 +281,7 @@ func (m *Manager) Jobs() ([]JobRecord, error) {
 
 func (m *Manager) status(args []string) (string, error) {
 	if len(args) != 1 {
-		return "", errors.New("usage: declaw schedule status <job>")
+		return "", errors.New("usage: sheep schedule status <job>")
 	}
 	job, err := m.getJob(args[0])
 	if err != nil {
@@ -324,7 +326,7 @@ func (m *Manager) resume(args []string) (string, error) {
 
 func (m *Manager) restart(args []string) (string, error) {
 	if len(args) != 1 {
-		return "", errors.New("usage: declaw schedule restart <job>")
+		return "", errors.New("usage: sheep schedule restart <job>")
 	}
 	job, err := m.getJob(args[0])
 	if err != nil {
@@ -346,10 +348,10 @@ func (m *Manager) restart(args []string) (string, error) {
 
 func (m *Manager) runJob(args []string) (string, error) {
 	if hasHelpArg(args) {
-		return "usage: declaw schedule run <job>\n\nTrigger an installed scheduled job immediately.", nil
+		return "usage: sheep schedule run <job>\n\nTrigger an installed scheduled job immediately.", nil
 	}
 	if len(args) != 1 {
-		return "", errors.New("usage: declaw schedule run <job>")
+		return "", errors.New("usage: sheep schedule run <job>")
 	}
 	job, err := m.getJob(args[0])
 	if err != nil {
@@ -384,7 +386,7 @@ func (m *Manager) complete(args []string) (string, error) {
 		return "", err
 	}
 	if len(fs.Args()) != 0 {
-		return "", errors.New("usage: declaw schedule complete [--run-dir <dir>] [--job <name>] [--summary <text>]")
+		return "", errors.New("usage: sheep schedule complete [--run-dir <dir>] [--job <name>] [--summary <text>]")
 	}
 
 	resolvedRunDir := strings.TrimSpace(*runDir)
@@ -392,13 +394,13 @@ func (m *Manager) complete(args []string) (string, error) {
 		resolvedRunDir = completionRoot(nil)
 	}
 	if resolvedRunDir == "" {
-		return "", errors.New("missing run directory; use inside a scheduled declaw run or pass --run-dir")
+		return "", errors.New("missing run directory; use inside a scheduled sheep run or pass --run-dir")
 	}
 	resolvedJob := strings.TrimSpace(*jobName)
 	if resolvedJob == "" {
-		resolvedJob = sanitizeName(os.Getenv("DECLAW_SCHEDULE_JOB"))
+		resolvedJob = sanitizeName(os.Getenv("SHEEP_SCHEDULE_JOB"))
 	}
-	if err := markRunComplete(resolvedRunDir, resolvedJob, os.Getenv("DECLAW_TRIGGER_KIND"), "declaw schedule complete", strings.TrimSpace(*summary)); err != nil {
+	if err := markRunComplete(resolvedRunDir, resolvedJob, os.Getenv("SHEEP_TRIGGER_KIND"), "sheep schedule complete", strings.TrimSpace(*summary)); err != nil {
 		return "", err
 	}
 	if resolvedJob != "" {
@@ -410,16 +412,16 @@ func (m *Manager) complete(args []string) (string, error) {
 }
 
 // ready is deliberately a small, public acknowledgement command: a headless
-// provider probe calls it before declaw opens a raw Codex or Claude terminal.
+// provider probe calls it before sheep opens a raw Codex or Claude terminal.
 func (m *Manager) ready(args []string) (string, error) {
 	if len(args) != 0 {
-		return "", errors.New("usage: declaw schedule ready")
+		return "", errors.New("usage: sheep schedule ready")
 	}
-	runDir := strings.TrimSpace(os.Getenv("DECLAW_RUN_DIR"))
+	runDir := strings.TrimSpace(os.Getenv("SHEEP_RUN_DIR"))
 	if runDir == "" {
-		return "", errors.New("missing run directory; declaw schedule ready is only available inside a scheduled run")
+		return "", errors.New("missing run directory; sheep schedule ready is only available inside a scheduled run")
 	}
-	if err := markRunReady(runDir, os.Getenv("DECLAW_SCHEDULE_JOB"), os.Getenv("DECLAW_TRIGGER_KIND")); err != nil {
+	if err := markRunReady(runDir, os.Getenv("SHEEP_SCHEDULE_JOB"), os.Getenv("SHEEP_TRIGGER_KIND")); err != nil {
 		return "", err
 	}
 	return "scheduled agent readiness recorded", nil
@@ -481,7 +483,7 @@ func (m *Manager) remove(args []string) (string, error) {
 	}
 	rest := fs.Args()
 	if len(rest) != 1 {
-		return "", errors.New("usage: declaw schedule remove <job> [--label]")
+		return "", errors.New("usage: sheep schedule remove <job> [--label]")
 	}
 
 	store, err := m.loadJobs()
@@ -531,7 +533,7 @@ func (m *Manager) remove(args []string) (string, error) {
 
 func (m *Manager) removeAll(args []string) (string, error) {
 	if len(args) != 0 {
-		return "", errors.New("usage: declaw schedule remove-all")
+		return "", errors.New("usage: sheep schedule remove-all")
 	}
 	store, err := m.loadJobs()
 	if err != nil {
@@ -563,7 +565,7 @@ func (m *Manager) removeAll(args []string) (string, error) {
 
 func (m *Manager) pruneOnce(args []string) (string, error) {
 	if len(args) != 0 {
-		return "", errors.New("usage: declaw schedule prune-once")
+		return "", errors.New("usage: sheep schedule prune-once")
 	}
 	store, err := m.loadJobs()
 	if err != nil {
@@ -602,7 +604,7 @@ func (m *Manager) pruneOnce(args []string) (string, error) {
 
 func (m *Manager) getPrompt(args []string) (string, error) {
 	if len(args) != 1 {
-		return "", errors.New("usage: declaw schedule get-prompt <job>")
+		return "", errors.New("usage: sheep schedule get-prompt <job>")
 	}
 	job, err := m.getJob(args[0])
 	if err != nil {
@@ -616,7 +618,7 @@ func (m *Manager) getPrompt(args []string) (string, error) {
 
 func (m *Manager) getTime(args []string) (string, error) {
 	if len(args) != 1 {
-		return "", errors.New("usage: declaw schedule get-time <job>")
+		return "", errors.New("usage: sheep schedule get-time <job>")
 	}
 	job, err := m.getJob(args[0])
 	if err != nil {
@@ -664,7 +666,7 @@ func (m *Manager) scheduleCodex(args []string) (string, error) {
 
 	rest := fs.Args()
 	if len(rest) != 1 {
-		return "", errors.New("usage: declaw schedule codex <job> --prompt <text> --project <name> [recurring flags] OR declaw schedule codex <job> --prompt <text> [--project <name> | --workspace <path>] --at \"YYYY-MM-DD HH:MM\"")
+		return "", errors.New("usage: sheep schedule codex <job> --prompt <text> --project <name> [recurring flags] OR sheep schedule codex <job> --prompt <text> [--project <name> | --workspace <path>] --at \"YYYY-MM-DD HH:MM\"")
 	}
 	if strings.TrimSpace(*prompt) == "" {
 		return "", errors.New("--prompt is required")
@@ -763,7 +765,7 @@ func (m *Manager) scheduleClaude(args []string) (string, error) {
 
 	rest := fs.Args()
 	if len(rest) != 1 {
-		return "", errors.New("usage: declaw schedule claude <job> --prompt <text> --project <name> [recurring flags] OR declaw schedule claude <job> --prompt <text> [--project <name> | --workspace <path>] --at \"YYYY-MM-DD HH:MM\"")
+		return "", errors.New("usage: sheep schedule claude <job> --prompt <text> --project <name> [recurring flags] OR sheep schedule claude <job> --prompt <text> [--project <name> | --workspace <path>] --at \"YYYY-MM-DD HH:MM\"")
 	}
 	if strings.TrimSpace(*prompt) == "" {
 		return "", errors.New("--prompt is required")
@@ -868,7 +870,7 @@ func (m *Manager) scheduleNativeHarness(harnessName string, args []string) (stri
 	}
 
 	if len(fs.Args()) != 1 {
-		return "", fmt.Errorf("usage: declaw schedule %s <job> --prompt <text> --project <name> [recurring flags] OR declaw schedule %s <job> --prompt <text> [--project <name> | --workspace <path>] --at \"YYYY-MM-DD HH:MM\"", harness, harness)
+		return "", fmt.Errorf("usage: sheep schedule %s <job> --prompt <text> --project <name> [recurring flags] OR sheep schedule %s <job> --prompt <text> [--project <name> | --workspace <path>] --at \"YYYY-MM-DD HH:MM\"", harness, harness)
 	}
 	if strings.TrimSpace(*prompt) == "" {
 		return "", errors.New("--prompt is required")
@@ -939,13 +941,13 @@ func (m *Manager) scheduleNativeHarness(harnessName string, args []string) (stri
 
 func nativeHarnessHelp(harness activity.Harness) string {
 	return strings.TrimSpace(fmt.Sprintf(`
-declaw schedule %s
+sheep schedule %s
 
 Create a scheduled %s run using its native command line interface.
 
 Usage:
-  declaw schedule %s <job> --prompt <text> --project <name> [recurring schedule flags]
-  declaw schedule %s <job> --prompt <text> [--project <name> | --workspace <dir>] --at "YYYY-MM-DD HH:MM"
+  sheep schedule %s <job> --prompt <text> --project <name> [recurring schedule flags]
+  sheep schedule %s <job> --prompt <text> [--project <name> | --workspace <dir>] --at "YYYY-MM-DD HH:MM"
 
 The native %s command is used directly. Recurring schedules require --project; one-off schedules may use --workspace or the default one-off workspace.
 `, harness, providerDisplayName(string(harness)), harness, harness, providerDisplayName(string(harness))))
@@ -1014,7 +1016,7 @@ func (m *Manager) create(args []string) (string, error) {
 		selection = harnessAlias
 	}
 	if strings.TrimSpace(selection) == "" {
-		return "", errors.New("--provider or --harness is required for declaw schedule create. Valid values: pi, hermes, codex, claude, default.")
+		return "", errors.New("--provider or --harness is required for sheep schedule create. Valid values: pi, hermes, codex, claude, default.")
 	}
 
 	resolvedProvider, err := m.resolveCreateProvider(selection, projectName)
@@ -1073,7 +1075,7 @@ func (m *Manager) edit(args []string) (string, error) {
 
 	rest := fs.Args()
 	if len(rest) != 1 {
-		return "", errors.New("usage: declaw schedule edit <job> [flags]")
+		return "", errors.New("usage: sheep schedule edit <job> [flags]")
 	}
 	selections := []string{*provider, *providerAlias, *harnessAlias}
 	selectedProvider := ""
@@ -1284,7 +1286,7 @@ func (m *Manager) resolveWorkspace(projectName, workspace string, noWorkspace bo
 	}
 	if scheduleKind == "recurring" {
 		if strings.TrimSpace(workspace) != "" {
-			return "", false, errors.New("recurring schedules require --project; run declaw track <name> --path <dir> first for an existing directory")
+			return "", false, errors.New("recurring schedules require --project; run sheep track <name> --path <dir> first for an existing directory")
 		}
 		return "", false, errors.New("recurring schedules require --project")
 	}
@@ -1312,7 +1314,7 @@ func (m *Manager) defaultOnceWorkspace() (string, bool, error) {
 	readmePath := filepath.Join(path, "README.md")
 	if _, err := os.Stat(readmePath); errors.Is(err, os.ErrNotExist) {
 		content := strings.Join([]string{
-			"# declaw one-off workspace",
+			"# sheep one-off workspace",
 			"",
 			"This directory is the default workspace for one-off scheduled Codex jobs created without `--project` or `--workspace`.",
 			"",
@@ -1328,48 +1330,48 @@ func (m *Manager) defaultOnceWorkspace() (string, bool, error) {
 
 func (m *Manager) help() string {
 	return strings.TrimSpace(`
-declaw schedule
+sheep schedule
 
 Manage native macOS launchd schedules for Pi, Hermes, Codex, and Claude runs.
 
 Commands:
-  declaw schedule list
-  declaw schedule status <job>
-  declaw schedule enable <job>
-  declaw schedule disable <job>
-  declaw schedule pause <job>
-  declaw schedule resume <job>
-  declaw schedule restart <job>
-  declaw schedule run <job>
-  declaw schedule ready
-  declaw schedule complete [--summary <text>]
-  declaw schedule remove <job>
-  declaw schedule remove-all
-  declaw schedule prune-once
-  declaw schedule get-prompt <job>
-  declaw schedule get-time <job>
-  declaw schedule pi <job> --prompt <text> --project <name> [recurring schedule flags]
-  declaw schedule pi <job> --prompt <text> [--project <name> | --workspace <dir>] --at "YYYY-MM-DD HH:MM"
-  declaw schedule hermes <job> --prompt <text> --project <name> [recurring schedule flags]
-  declaw schedule hermes <job> --prompt <text> [--project <name> | --workspace <dir>] --at "YYYY-MM-DD HH:MM"
-  declaw schedule codex <job> --prompt <text> --project <name> [recurring schedule flags]
-  declaw schedule codex <job> --prompt <text> [--project <name> | --workspace <dir>] --at "YYYY-MM-DD HH:MM"
-  declaw schedule claude <job> --prompt <text> --project <name> [recurring schedule flags]
-  declaw schedule claude <job> --prompt <text> [--project <name> | --workspace <dir>] --at "YYYY-MM-DD HH:MM"
-  declaw schedule create <job> --provider [pi|hermes|codex|claude|default] --prompt <text> [provider schedule flags]
-  declaw schedule edit <job> [schedule flags] [--prompt <text>] [--project <name>] [--provider <harness>]
+  sheep schedule list
+  sheep schedule status <job>
+  sheep schedule enable <job>
+  sheep schedule disable <job>
+  sheep schedule pause <job>
+  sheep schedule resume <job>
+  sheep schedule restart <job>
+  sheep schedule run <job>
+  sheep schedule ready
+  sheep schedule complete [--summary <text>]
+  sheep schedule remove <job>
+  sheep schedule remove-all
+  sheep schedule prune-once
+  sheep schedule get-prompt <job>
+  sheep schedule get-time <job>
+  sheep schedule pi <job> --prompt <text> --project <name> [recurring schedule flags]
+  sheep schedule pi <job> --prompt <text> [--project <name> | --workspace <dir>] --at "YYYY-MM-DD HH:MM"
+  sheep schedule hermes <job> --prompt <text> --project <name> [recurring schedule flags]
+  sheep schedule hermes <job> --prompt <text> [--project <name> | --workspace <dir>] --at "YYYY-MM-DD HH:MM"
+  sheep schedule codex <job> --prompt <text> --project <name> [recurring schedule flags]
+  sheep schedule codex <job> --prompt <text> [--project <name> | --workspace <dir>] --at "YYYY-MM-DD HH:MM"
+  sheep schedule claude <job> --prompt <text> --project <name> [recurring schedule flags]
+  sheep schedule claude <job> --prompt <text> [--project <name> | --workspace <dir>] --at "YYYY-MM-DD HH:MM"
+  sheep schedule create <job> --provider [pi|hermes|codex|claude|default] --prompt <text> [provider schedule flags]
+  sheep schedule edit <job> [schedule flags] [--prompt <text>] [--project <name>] [--provider <harness>]
 
 Agent schedule context:
-  Recurring schedules require a declaw project. Use declaw track <name> --path <dir> for an existing directory, or declaw create <name> for a fresh empty project. One-off schedules may use --project, --workspace, or omit both to use declaw's default one-off workspace.
+  Recurring schedules require a sheep project. Use sheep track <name> --path <dir> for an existing directory, or sheep create <name> for a fresh empty project. One-off schedules may use --project, --workspace, or omit both to use sheep's default one-off workspace.
   In scheduled chat follow-ups, Enter sends, Ctrl+J inserts a line break, and long bracketed pastes are summarized in the visible input as [pasted N characters] while the full pasted text is still sent.
 
 Choosing a harness:
-  Use declaw schedule pi, hermes, codex, or claude when the harness is explicit.
-  Use declaw schedule create with --provider default to resolve through the project harness first, then declaw settings.
+  Use sheep schedule pi, hermes, codex, or claude when the harness is explicit.
+  Use sheep schedule create with --provider default to resolve through the project harness first, then sheep settings.
   The pi and hermes subcommands always use their native command line interfaces.
 
 Scheduled terminal:
-  Scheduled interactive jobs open Terminal by default. Use declaw settings terminal ghostty to open them in Ghostty instead.
+  Scheduled interactive jobs open Terminal by default. Use sheep settings terminal ghostty to open them in Ghostty instead.
 
 Schedule flags:
   --daily HH:MM
@@ -1384,7 +1386,7 @@ Schedule flags:
   --no-recurring-fallback
 
 Scheduled completion:
-  Scheduled prompts instruct the agent to run declaw schedule complete after successful completion.
+  Scheduled prompts instruct the agent to run sheep schedule complete after successful completion.
   One-off schedules keep an optional fallback twin installed until completion is marked.
 
 Raw UI readiness:
@@ -1394,53 +1396,53 @@ Raw UI readiness:
 
 func (m *Manager) createHelp() string {
 	return strings.TrimSpace(`
-declaw schedule create
+sheep schedule create
 
 Create a scheduled agent run by resolving a provider first, then forwarding to the provider-specific scheduler.
 
 Usage:
-  declaw schedule create <job> --provider [pi|hermes|codex|claude|default] --prompt <text> [schedule flags]
+  sheep schedule create <job> --provider [pi|hermes|codex|claude|default] --prompt <text> [schedule flags]
 
 Provider resolution:
   pi         Create a Pi schedule immediately.
   hermes     Create a Hermes schedule immediately.
   codex      Create a Codex schedule immediately.
   claude     Create a Claude schedule immediately.
-  default    Resolve using the tracked project's harness override first, then declaw settings.
+  default    Resolve using the tracked project's harness override first, then sheep settings.
 
 Examples:
-  declaw schedule create repo-review --provider default --project product-repo --daily 10:00 --prompt "Review this repo and summarize risks."
-  declaw schedule create pm-review --provider pi --project pm-workspace --weekdays 09:00 --prompt "Review PM deadlines."
+  sheep schedule create repo-review --provider default --project product-repo --daily 10:00 --prompt "Review this repo and summarize risks."
+  sheep schedule create pm-review --provider pi --project pm-workspace --weekdays 09:00 --prompt "Review PM deadlines."
 `)
 }
 
 func (m *Manager) codexHelp() string {
 	return strings.TrimSpace(`
-declaw schedule codex
+sheep schedule codex
 
-Create a scheduled Codex run. Recurring jobs require a declaw project so Codex gets durable managed context. One-off jobs may omit it and use declaw's default one-off workspace.
+Create a scheduled Codex run. Recurring jobs require a sheep project so Codex gets durable managed context. One-off jobs may omit it and use sheep's default one-off workspace.
 
 Usage:
-  declaw schedule codex <job> --prompt <text> --project <name> [recurring schedule flags]
-  declaw schedule codex <job> --prompt <text> [--project <name> | --workspace <dir>] --at "YYYY-MM-DD HH:MM"
+  sheep schedule codex <job> --prompt <text> --project <name> [recurring schedule flags]
+  sheep schedule codex <job> --prompt <text> [--project <name> | --workspace <dir>] --at "YYYY-MM-DD HH:MM"
 
 Choose the target:
-  --project <name>      Use a declaw-tracked project from declaw list.
+  --project <name>      Use a declaw-tracked project from sheep list.
   --workspace <dir>     Use an existing directory directly. Allowed only for one-off jobs.
-  omitted               Allowed only for one-off jobs; uses ~/Library/Application Support/declaw/support/workspaces/one-off.
+  omitted               Allowed only for one-off jobs; uses ~/Library/Application Support/sheep/support/workspaces/one-off.
 
 Scheduled chat follow-ups:
   Enter sends. Ctrl+J inserts a line break. Long bracketed pastes are summarized in the visible input as [pasted N characters] while the full pasted text is still sent.
 
 If no project exists yet:
-  declaw create <name> --into <parent-dir>
-  declaw track <name> --path <existing-dir>
-  declaw schedule codex <job> --project <name> --daily HH:MM --prompt "<task>"
+  sheep create <name> --into <parent-dir>
+  sheep track <name> --path <existing-dir>
+  sheep schedule codex <job> --project <name> --daily HH:MM --prompt "<task>"
 
 Examples:
-  declaw schedule codex pm-review --project pm-workspace --weekdays 09:00 --prompt "Review PM deadlines, project risks, and codebase signals."
-  declaw track product-repo --path ~/Documents/dev/my-repo
-  declaw schedule codex repo-review --project product-repo --daily 10:00 --prompt "Inspect this repo and summarize PM risks and next actions."
+  sheep schedule codex pm-review --project pm-workspace --weekdays 09:00 --prompt "Review PM deadlines, project risks, and codebase signals."
+  sheep track product-repo --path ~/Documents/dev/my-repo
+  sheep schedule codex repo-review --project product-repo --daily 10:00 --prompt "Inspect this repo and summarize PM risks and next actions."
 
 Schedule flags:
   --daily HH:MM
@@ -1457,25 +1459,25 @@ Schedule flags:
 
 func (m *Manager) claudeHelp() string {
 	return strings.TrimSpace(`
-declaw schedule claude
+sheep schedule claude
 
-Create a scheduled Claude Code run. Recurring jobs require a declaw project so Claude gets durable managed context. One-off jobs may omit it and use declaw's default one-off workspace.
+Create a scheduled Claude Code run. Recurring jobs require a sheep project so Claude gets durable managed context. One-off jobs may omit it and use sheep's default one-off workspace.
 
 Claude schedules run with full Claude Code permissions by passing --dangerously-skip-permissions and --permission-mode bypassPermissions. Use this only for directories you trust.
 
 Usage:
-  declaw schedule claude <job> --prompt <text> --project <name> [recurring schedule flags]
-  declaw schedule claude <job> --prompt <text> [--project <name> | --workspace <dir>] --at "YYYY-MM-DD HH:MM"
+  sheep schedule claude <job> --prompt <text> --project <name> [recurring schedule flags]
+  sheep schedule claude <job> --prompt <text> [--project <name> | --workspace <dir>] --at "YYYY-MM-DD HH:MM"
 
 Choose the target:
-  --project <name>      Use a declaw-tracked project from declaw list.
+  --project <name>      Use a declaw-tracked project from sheep list.
   --workspace <dir>     Use an existing directory directly. Allowed only for one-off jobs.
-  omitted               Allowed only for one-off jobs; uses ~/Library/Application Support/declaw/support/workspaces/one-off.
+  omitted               Allowed only for one-off jobs; uses ~/Library/Application Support/sheep/support/workspaces/one-off.
 
 Examples:
-  declaw schedule claude pm-review --project pm-workspace --weekdays 09:00 --prompt "Review PM deadlines, project risks, and codebase signals."
-  declaw track product-repo --path ~/Documents/dev/my-repo
-  declaw schedule claude repo-review --project product-repo --daily 10:00 --prompt "Inspect this repo and summarize PM risks and next actions."
+  sheep schedule claude pm-review --project pm-workspace --weekdays 09:00 --prompt "Review PM deadlines, project risks, and codebase signals."
+  sheep track product-repo --path ~/Documents/dev/my-repo
+  sheep schedule claude repo-review --project product-repo --daily 10:00 --prompt "Inspect this repo and summarize PM risks and next actions."
 
 Schedule flags:
   --daily HH:MM
@@ -1492,12 +1494,12 @@ Schedule flags:
 
 func (m *Manager) editHelp() string {
 	return strings.TrimSpace(`
-declaw schedule edit
+sheep schedule edit
 
 Edit an existing schedule while preserving unspecified fields.
 
 Usage:
-  declaw schedule edit <job> [schedule flags] [--prompt <text>] [--project <name>] [--provider <harness>]
+  sheep schedule edit <job> [schedule flags] [--prompt <text>] [--project <name>] [--provider <harness>]
 
 Use --provider pi, hermes, codex, or claude to switch an existing agent schedule while preserving the task prompt, timing, and workspace.
 
@@ -1588,9 +1590,9 @@ func validateCodexUI(value string) error {
 	default:
 		switch normalizeCodexUI(value) {
 		case "claude", "print":
-			return fmt.Errorf("invalid --ui %q for Codex schedules; %q belongs to `declaw schedule claude`. Valid Codex values: app-server, declaw, codex. See `declaw schedule codex -h`", value, normalizeCodexUI(value))
+			return fmt.Errorf("invalid --ui %q for Codex schedules; %q belongs to `sheep schedule claude`. Valid Codex values: app-server, declaw, codex. See `sheep schedule codex -h`", value, normalizeCodexUI(value))
 		default:
-			return fmt.Errorf("invalid --ui %q for Codex schedules; valid values: app-server, declaw, codex. See `declaw schedule codex -h`", value)
+			return fmt.Errorf("invalid --ui %q for Codex schedules; valid values: app-server, declaw, codex. See `sheep schedule codex -h`", value)
 		}
 	}
 }
@@ -1658,9 +1660,9 @@ func validateClaudeUI(value string) error {
 	default:
 		switch normalizeClaudeUI(value) {
 		case "app-server", "codex":
-			return fmt.Errorf("invalid --ui %q for Claude schedules; %q belongs to `declaw schedule codex`. Valid Claude values: claude, declaw, print. See `declaw schedule claude -h`", value, normalizeClaudeUI(value))
+			return fmt.Errorf("invalid --ui %q for Claude schedules; %q belongs to `sheep schedule codex`. Valid Claude values: claude, declaw, print. See `sheep schedule claude -h`", value, normalizeClaudeUI(value))
 		default:
-			return fmt.Errorf("invalid --ui %q for Claude schedules; valid values: claude, declaw, print. See `declaw schedule claude -h`", value)
+			return fmt.Errorf("invalid --ui %q for Claude schedules; valid values: claude, declaw, print. See `sheep schedule claude -h`", value)
 		}
 	}
 }
@@ -1678,12 +1680,12 @@ func effectiveDeclawAgentColor(value string) string {
 
 func validateDeclawAgentColor(value string) error {
 	color := normalizeDeclawAgentColor(value)
-	for _, option := range declawAgentColors {
+	for _, option := range sheepAgentColors {
 		if option.Name == color {
 			return nil
 		}
 	}
-	return fmt.Errorf("invalid --agent-color %q. Run `declaw schedule colors` for valid options", value)
+	return fmt.Errorf("invalid --agent-color %q. Run `sheep schedule colors` for valid options", value)
 }
 
 func validateAgentColorFlag(ui, color string) error {
@@ -1698,19 +1700,19 @@ func validateAgentColorFlag(ui, color string) error {
 
 func declawColorsHelp() string {
 	lines := []string{
-		"declaw schedule colors",
+		"sheep schedule colors",
 		"",
 		"Available agent colors for `--ui declaw`:",
 	}
-	for _, option := range declawAgentColors {
+	for _, option := range sheepAgentColors {
 		label := option.Name
 		if option.Name == defaultDeclawAgentColor {
 			label += " (default)"
 		}
 		lines = append(lines, "  "+colorize(label, option.ANSI))
 	}
-	lines = append(lines, "", "Usage: declaw schedule codex <job> --ui declaw --agent-color <name> ...")
-	lines = append(lines, "       declaw schedule claude <job> --ui declaw --agent-color <name> ...")
+	lines = append(lines, "", "Usage: sheep schedule codex <job> --ui sheep --agent-color <name> ...")
+	lines = append(lines, "       sheep schedule claude <job> --ui sheep --agent-color <name> ...")
 	return strings.Join(lines, "\n")
 }
 
@@ -2033,10 +2035,10 @@ func (m *Manager) runOnceInternal(args []string) error {
 	}
 
 	env := runtimeEnv(*jobName, "one-off-"+*triggerKind, attemptDir, *scheduledTime)
-	env["DECLAW_RUN_ROOT"] = slotRoot
+	env["SHEEP_RUN_ROOT"] = slotRoot
 	env["AGENT_SCHEDULER_RUN_ROOT"] = slotRoot
 	if *jobType == "codex" && m.isDefaultOnceWorkspace(*workspace) {
-		env["DECLAW_CODEX_STATELESS"] = "1"
+		env["SHEEP_CODEX_STATELESS"] = "1"
 	}
 	exitCode := m.runRuntimeCommand(*jobType, *jobName, *prompt, *workspace, *ui, env, *agentColor)
 	finishedAt := time.Now().In(time.Local)
@@ -2224,7 +2226,7 @@ func (m *Manager) runClaudeInternal(args []string) error {
 
 func (m *Manager) runRuntimeCommand(jobType, jobName, prompt, workspace, ui string, env map[string]string, agentColor string) int {
 	if m.projects != nil && strings.TrimSpace(workspace) != "" {
-		_ = m.projects.RecordActivityAtPath(workspace, jobType, time.Now().UTC(), "declaw schedule")
+		_ = m.projects.RecordActivityAtPath(workspace, jobType, time.Now().UTC(), "sheep schedule")
 	}
 	if rawUIScheduledRun(jobType, ui, env) {
 		if err := m.waitForRawUIReadiness(jobType, workspace, env); err != nil {
@@ -2276,7 +2278,7 @@ func (m *Manager) launchNativeHarness(harnessName, prompt, workspace, jobName st
 }
 
 func rawUIScheduledRun(jobType, ui string, env map[string]string) bool {
-	if strings.TrimSpace(envValue(env, "DECLAW_RUN_DIR")) == "" {
+	if strings.TrimSpace(envValue(env, "SHEEP_RUN_DIR")) == "" {
 		return false
 	}
 	switch jobType {
@@ -2290,7 +2292,7 @@ func rawUIScheduledRun(jobType, ui string, env map[string]string) bool {
 }
 
 func (m *Manager) waitForRawUIReadiness(jobType, workspace string, env map[string]string) error {
-	runDir := envValue(env, "DECLAW_RUN_DIR")
+	runDir := envValue(env, "SHEEP_RUN_DIR")
 	if err := os.Remove(readinessPath(runDir)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
@@ -2359,7 +2361,7 @@ func (m *Manager) launchCodexInteractive(prompt, workspace, jobName string, extr
 		return errors.New("codex command not found in PATH")
 	}
 
-	runDir := extraEnv["DECLAW_RUN_DIR"]
+	runDir := extraEnv["SHEEP_RUN_DIR"]
 	if strings.TrimSpace(runDir) == "" {
 		var err error
 		runDir, err = os.MkdirTemp(m.runsDir, "codex-")
@@ -2486,12 +2488,12 @@ type codexExecItem struct {
 	Text string `json:"text"`
 }
 
-type declawChatMessage struct {
+type sheepChatMessage struct {
 	Role string
 	Text string
 }
 
-type declawChatTurnRunner interface {
+type sheepChatTurnRunner interface {
 	ProviderName() string
 	MissingPromptError() string
 	CommandName() string
@@ -2501,60 +2503,60 @@ type declawChatTurnRunner interface {
 	RunTurn(sessionID, prompt, workspace string, extraEnv map[string]string, stderrPath string) (string, string, error)
 }
 
-type codexDeclawChatRunner struct{}
+type codexSheepChatRunner struct{}
 
-func (codexDeclawChatRunner) ProviderName() string {
+func (codexSheepChatRunner) ProviderName() string {
 	return "Codex"
 }
 
-func (codexDeclawChatRunner) MissingPromptError() string {
+func (codexSheepChatRunner) MissingPromptError() string {
 	return "missing Codex prompt"
 }
 
-func (codexDeclawChatRunner) CommandName() string {
+func (codexSheepChatRunner) CommandName() string {
 	return "codex"
 }
 
-func (codexDeclawChatRunner) LogFileName() string {
+func (codexSheepChatRunner) LogFileName() string {
 	return "codex-exec.err.log"
 }
 
-func (codexDeclawChatRunner) RawSessionLabel() string {
+func (codexSheepChatRunner) RawSessionLabel() string {
 	return "Raw Codex session"
 }
 
-func (codexDeclawChatRunner) RawSessionCommand(sessionID string) string {
+func (codexSheepChatRunner) RawSessionCommand(sessionID string) string {
 	return "codex resume " + sessionID
 }
 
-func (codexDeclawChatRunner) RunTurn(sessionID, prompt, workspace string, extraEnv map[string]string, stderrPath string) (string, string, error) {
+func (codexSheepChatRunner) RunTurn(sessionID, prompt, workspace string, extraEnv map[string]string, stderrPath string) (string, string, error) {
 	return runCodexExecTurn(sessionID, prompt, workspace, extraEnv, stderrPath)
 }
 
 func runDeclawCodexChat(prompt, workspace, jobName string, extraEnv map[string]string, agentColor string) error {
-	return runDeclawProviderChat(prompt, workspace, jobName, extraEnv, codexDeclawChatRunner{}, agentColor)
+	return runDeclawProviderChat(prompt, workspace, jobName, extraEnv, codexSheepChatRunner{}, agentColor)
 }
 
-func runDeclawProviderChat(prompt, workspace, jobName string, extraEnv map[string]string, runner declawChatTurnRunner, agentColor string) error {
+func runDeclawProviderChat(prompt, workspace, jobName string, extraEnv map[string]string, runner sheepChatTurnRunner, agentColor string) error {
 	if _, err := exec.LookPath(runner.CommandName()); err != nil {
 		return fmt.Errorf("%s command not found in PATH", runner.CommandName())
 	}
 	logPath := filepath.Join(os.TempDir(), "declaw-"+strings.ToLower(runner.ProviderName())+"-chat.err.log")
-	if runDir := envValue(extraEnv, "DECLAW_RUN_DIR"); strings.TrimSpace(runDir) != "" {
+	if runDir := envValue(extraEnv, "SHEEP_RUN_DIR"); strings.TrimSpace(runDir) != "" {
 		logPath = filepath.Join(runDir, runner.LogFileName())
 	}
 
 	fmt.Println("declaw")
 	fmt.Println()
 
-	agentName := declawAgentName(workspace)
-	printRecentDeclawChatHistory(workspace, agentName, declawChatHistoryLimit, agentColor)
+	agentName := sheepAgentName(workspace)
+	printRecentSheepChatHistory(workspace, agentName, sheepChatHistoryLimit, agentColor)
 
 	transcriptPath := ""
 	sessionID := ""
 	if strings.TrimSpace(prompt) != "" {
 		var err error
-		transcriptPath, err = startDeclawChatTranscript(workspace, jobName, prompt)
+		transcriptPath, err = startSheepChatTranscript(workspace, jobName, prompt)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "warning: could not create visible chat transcript: %s\n", err)
 		}
@@ -2564,12 +2566,12 @@ func runDeclawProviderChat(prompt, workspace, jobName string, extraEnv map[strin
 		if err != nil {
 			return err
 		}
-		_ = markRunComplete(completionRoot(extraEnv), sanitizeName(jobName), envValue(extraEnv, "DECLAW_TRIGGER_KIND"), runner.ProviderName()+" declaw chat", "")
+		_ = markRunComplete(completionRoot(extraEnv), sanitizeName(jobName), envValue(extraEnv, "SHEEP_TRIGGER_KIND"), runner.ProviderName()+" sheep chat", "")
 		if displayMessage != "" {
-			printDeclawChatMessage(agentName, displayMessage, agentColor)
+			printSheepChatMessage(agentName, displayMessage, agentColor)
 		}
 		if transcriptPath != "" && displayMessage != "" {
-			_ = appendDeclawChatMessage(transcriptPath, agentName, displayMessage)
+			_ = appendSheepChatMessage(transcriptPath, agentName, displayMessage)
 		}
 		if sessionID == "" {
 			return fmt.Errorf("%s did not return a resumable session id", runner.ProviderName())
@@ -2577,7 +2579,7 @@ func runDeclawProviderChat(prompt, workspace, jobName string, extraEnv map[strin
 	}
 
 	for {
-		input, err := readDeclawChatInput()
+		input, err := readSheepChatInput()
 		if err != nil {
 			if errors.Is(err, io.EOF) {
 				return nil
@@ -2618,12 +2620,12 @@ func runDeclawProviderChat(prompt, workspace, jobName string, extraEnv map[strin
 		firstMessage := sessionID == ""
 		if transcriptPath == "" && firstMessage {
 			var err error
-			transcriptPath, err = startDeclawChatTranscript(workspace, jobName, message)
+			transcriptPath, err = startSheepChatTranscript(workspace, jobName, message)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "warning: could not create visible chat transcript: %s\n", err)
 			}
 		} else if transcriptPath != "" {
-			_ = appendDeclawChatMessage(transcriptPath, "User", message)
+			_ = appendSheepChatMessage(transcriptPath, "User", message)
 		}
 		nextSessionID, displayMessage, err := runner.RunTurn(sessionID, message, workspace, extraEnv, logPath)
 		if err != nil {
@@ -2632,10 +2634,10 @@ func runDeclawProviderChat(prompt, workspace, jobName string, extraEnv map[strin
 			continue
 		}
 		if displayMessage != "" {
-			printDeclawChatMessage(agentName, displayMessage, agentColor)
+			printSheepChatMessage(agentName, displayMessage, agentColor)
 		}
 		if transcriptPath != "" && displayMessage != "" {
-			_ = appendDeclawChatMessage(transcriptPath, agentName, displayMessage)
+			_ = appendSheepChatMessage(transcriptPath, agentName, displayMessage)
 		}
 		if nextSessionID != "" {
 			sessionID = nextSessionID
@@ -2726,7 +2728,7 @@ func runCodexExecTurn(threadID, prompt, workspace string, extraEnv map[string]st
 	return seenThreadID, displayMessage, nil
 }
 
-func startDeclawChatTranscript(workspace, jobName, prompt string) (string, error) {
+func startSheepChatTranscript(workspace, jobName, prompt string) (string, error) {
 	if strings.TrimSpace(workspace) == "" {
 		return "", nil
 	}
@@ -2749,14 +2751,14 @@ func startDeclawChatTranscript(workspace, jobName, prompt string) (string, error
 	return path, os.WriteFile(path, []byte(strings.Join(parts, "\n")), 0o644)
 }
 
-func appendDeclawChatMessage(path, role, message string) error {
+func appendSheepChatMessage(path, role, message string) error {
 	if strings.TrimSpace(path) == "" || strings.TrimSpace(message) == "" {
 		return nil
 	}
 	return appendLines(path, fmt.Sprintf("## %s", role), "", strings.TrimSpace(message), "")
 }
 
-func printRecentDeclawChatHistory(workspace, agentName string, limit int, agentColor string) {
+func printRecentSheepChatHistory(workspace, agentName string, limit int, agentColor string) {
 	if strings.TrimSpace(workspace) == "" || limit <= 0 {
 		return
 	}
@@ -2770,32 +2772,32 @@ func printRecentDeclawChatHistory(workspace, agentName string, limit int, agentC
 	}
 	fmt.Println(colorize("Recent chat", ansiDim))
 	for _, path := range files {
-		messages, err := parseDeclawChatTranscript(path)
+		messages, err := parseSheepChatTranscript(path)
 		if err != nil || len(messages) == 0 {
 			continue
 		}
 		fmt.Println(colorize(filepath.Base(path), ansiDim))
 		for _, message := range messages {
-			printDeclawChatMessage(normalizeTranscriptRole(message.Role, agentName), message.Text, agentColor)
+			printSheepChatMessage(normalizeTranscriptRole(message.Role, agentName), message.Text, agentColor)
 		}
 	}
 	fmt.Println(colorize("End recent chat", ansiDim))
 	fmt.Println()
 }
 
-func parseDeclawChatTranscript(path string) ([]declawChatMessage, error) {
+func parseSheepChatTranscript(path string) ([]sheepChatMessage, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
 	lines := strings.Split(string(data), "\n")
-	messages := []declawChatMessage{}
+	messages := []sheepChatMessage{}
 	currentRole := ""
 	currentLines := []string{}
 	flush := func() {
 		text := strings.TrimSpace(strings.Join(currentLines, "\n"))
 		if currentRole != "" && text != "" {
-			messages = append(messages, declawChatMessage{Role: currentRole, Text: text})
+			messages = append(messages, sheepChatMessage{Role: currentRole, Text: text})
 		}
 		currentLines = nil
 	}
@@ -2823,12 +2825,12 @@ func normalizeTranscriptRole(role, agentName string) string {
 	return role
 }
 
-func printDeclawChatMessage(role, message, agentColor string) {
+func printSheepChatMessage(role, message, agentColor string) {
 	role = strings.TrimSpace(role)
 	if role == "" {
 		role = "Declaw"
 	}
-	color := declawAgentANSI(agentColor)
+	color := sheepAgentANSI(agentColor)
 	if strings.EqualFold(role, "You") || strings.EqualFold(role, "User") {
 		color = ansiBlue
 		role = "You"
@@ -2845,7 +2847,7 @@ func redrawUserInput(message string) {
 	fmt.Printf("%s %s\n", colorize("You >", ansiBlue), colorize(message, ansiBlue))
 }
 
-func declawAgentName(workspace string) string {
+func sheepAgentName(workspace string) string {
 	if strings.TrimSpace(workspace) == "" {
 		return "Declaw"
 	}
@@ -2894,9 +2896,9 @@ func colorize(value, color string) string {
 	return color + value + ansiReset
 }
 
-func declawAgentANSI(color string) string {
+func sheepAgentANSI(color string) string {
 	name := effectiveDeclawAgentColor(color)
-	for _, option := range declawAgentColors {
+	for _, option := range sheepAgentColors {
 		if option.Name == name {
 			return option.ANSI
 		}
@@ -2996,7 +2998,7 @@ func (m *Manager) launchDeclawClaudeChat(prompt, workspace, jobName string, extr
 }
 
 func (m *Manager) launchAgentChatTerminal(provider, ui, prompt, workspace, jobName string, extraEnv map[string]string, agentColor string) error {
-	runDir := extraEnv["DECLAW_RUN_DIR"]
+	runDir := extraEnv["SHEEP_RUN_DIR"]
 	if strings.TrimSpace(runDir) == "" {
 		var err error
 		runDir, err = os.MkdirTemp(m.runsDir, provider+"-")
@@ -3014,7 +3016,7 @@ func (m *Manager) launchAgentChatTerminal(provider, ui, prompt, workspace, jobNa
 	}
 
 	scriptPath := filepath.Join(runDir, "run-"+provider+"-"+ui+"-chat.command")
-	script := m.declawChatTerminalScript(provider, promptPath, workspace, jobName, ui, extraEnv, agentColor)
+	script := m.sheepChatTerminalScript(provider, promptPath, workspace, jobName, ui, extraEnv, agentColor)
 	if err := os.WriteFile(scriptPath, []byte(script), 0o700); err != nil {
 		return err
 	}
@@ -3037,7 +3039,7 @@ func (m *Manager) launchAgentChatTerminal(provider, ui, prompt, workspace, jobNa
 	return cmd.Run()
 }
 
-func (m *Manager) declawChatTerminalScript(provider, promptPath, workspace, jobName, ui string, extraEnv map[string]string, agentColor string) string {
+func (m *Manager) sheepChatTerminalScript(provider, promptPath, workspace, jobName, ui string, extraEnv map[string]string, agentColor string) string {
 	var b strings.Builder
 	b.WriteString("#!/bin/zsh\n")
 	b.WriteString("set -e\n")
@@ -3144,7 +3146,7 @@ func (m *Manager) launchClaudeInteractive(prompt, workspace, jobName string, ext
 		return errors.New("claude command not found in PATH")
 	}
 
-	runDir := extraEnv["DECLAW_RUN_DIR"]
+	runDir := extraEnv["SHEEP_RUN_DIR"]
 	if strings.TrimSpace(runDir) == "" {
 		var err error
 		runDir, err = os.MkdirTemp(m.runsDir, "claude-")
@@ -3231,38 +3233,38 @@ func runClaudeWithUI(prompt, workspace, jobName, ui string, extraEnv map[string]
 	}
 }
 
-type claudeDeclawChatRunner struct{}
+type claudeSheepChatRunner struct{}
 
-func (claudeDeclawChatRunner) ProviderName() string {
+func (claudeSheepChatRunner) ProviderName() string {
 	return "Claude"
 }
 
-func (claudeDeclawChatRunner) MissingPromptError() string {
+func (claudeSheepChatRunner) MissingPromptError() string {
 	return "missing Claude prompt"
 }
 
-func (claudeDeclawChatRunner) CommandName() string {
+func (claudeSheepChatRunner) CommandName() string {
 	return "claude"
 }
 
-func (claudeDeclawChatRunner) LogFileName() string {
+func (claudeSheepChatRunner) LogFileName() string {
 	return "claude-print.err.log"
 }
 
-func (claudeDeclawChatRunner) RawSessionLabel() string {
+func (claudeSheepChatRunner) RawSessionLabel() string {
 	return "Raw Claude session"
 }
 
-func (claudeDeclawChatRunner) RawSessionCommand(sessionID string) string {
+func (claudeSheepChatRunner) RawSessionCommand(sessionID string) string {
 	return "claude --resume " + sessionID
 }
 
-func (claudeDeclawChatRunner) RunTurn(sessionID, prompt, workspace string, extraEnv map[string]string, stderrPath string) (string, string, error) {
+func (claudeSheepChatRunner) RunTurn(sessionID, prompt, workspace string, extraEnv map[string]string, stderrPath string) (string, string, error) {
 	return runClaudePrintTurn(sessionID, prompt, workspace, extraEnv, stderrPath)
 }
 
 func runDeclawClaudeChat(prompt, workspace, jobName string, extraEnv map[string]string, agentColor string) error {
-	return runDeclawProviderChat(prompt, workspace, jobName, extraEnv, claudeDeclawChatRunner{}, agentColor)
+	return runDeclawProviderChat(prompt, workspace, jobName, extraEnv, claudeSheepChatRunner{}, agentColor)
 }
 
 func runClaudeDirect(prompt, workspace, jobName string, extraEnv map[string]string) error {
@@ -3314,7 +3316,7 @@ func runClaudePrint(prompt, workspace, jobName string, extraEnv map[string]strin
 	}
 
 	stderrPath := filepath.Join(os.TempDir(), "declaw-claude-print.err.log")
-	if runDir := envValue(extraEnv, "DECLAW_RUN_DIR"); strings.TrimSpace(runDir) != "" {
+	if runDir := envValue(extraEnv, "SHEEP_RUN_DIR"); strings.TrimSpace(runDir) != "" {
 		stderrPath = filepath.Join(runDir, "claude-print.err.log")
 	}
 
@@ -3327,13 +3329,13 @@ func runClaudePrint(prompt, workspace, jobName string, extraEnv map[string]strin
 	if err != nil {
 		return err
 	}
-	_ = markRunComplete(completionRoot(extraEnv), sanitizeName(jobName), envValue(extraEnv, "DECLAW_TRIGGER_KIND"), "Claude print", "")
+	_ = markRunComplete(completionRoot(extraEnv), sanitizeName(jobName), envValue(extraEnv, "SHEEP_TRIGGER_KIND"), "Claude print", "")
 	if displayMessage != "" {
 		fmt.Println(displayMessage)
 	}
 	if transcriptPath != "" {
 		if displayMessage != "" {
-			_ = appendDeclawChatMessage(transcriptPath, declawAgentName(workspace), displayMessage)
+			_ = appendSheepChatMessage(transcriptPath, sheepAgentName(workspace), displayMessage)
 		}
 		if sessionID != "" {
 			_ = appendLines(transcriptPath, fmt.Sprintf("- Claude session id: `%s`", sessionID), "")
@@ -3755,13 +3757,15 @@ func validateResumeJob(job JobRecord) error {
 }
 
 func labelName(label string) string {
-	if strings.HasPrefix(label, labelPrefix+".once.") {
-		value := strings.TrimPrefix(label, labelPrefix+".once.")
-		return strings.TrimSuffix(value, ".recovery")
-	}
-	if strings.HasPrefix(label, labelPrefix+".recurring.") {
-		value := strings.TrimPrefix(label, labelPrefix+".recurring.")
-		return strings.TrimSuffix(value, ".recovery")
+	// Jobs created before the rename carry the com.sheep prefix and must stay
+	// listable and removable, so both namespaces are recognised here.
+	for _, prefix := range []string{labelPrefix, legacyLabelPrefix} {
+		for _, kind := range []string{".once.", ".recurring."} {
+			if strings.HasPrefix(label, prefix+kind) {
+				value := strings.TrimPrefix(label, prefix+kind)
+				return strings.TrimSuffix(value, ".recovery")
+			}
+		}
 	}
 	return sanitizeName(label)
 }
@@ -3856,10 +3860,10 @@ func onceSlotKey(scheduledTime string) string {
 }
 
 func completionRoot(extraEnv map[string]string) string {
-	if root := envValue(extraEnv, "DECLAW_RUN_ROOT"); strings.TrimSpace(root) != "" {
+	if root := envValue(extraEnv, "SHEEP_RUN_ROOT"); strings.TrimSpace(root) != "" {
 		return root
 	}
-	return envValue(extraEnv, "DECLAW_RUN_DIR")
+	return envValue(extraEnv, "SHEEP_RUN_DIR")
 }
 
 func completionPath(runRoot string) string {
@@ -3897,7 +3901,7 @@ func markRunReady(runDir, jobName, triggerKind string) error {
 		"ready_at":     time.Now().In(time.Local).Format(time.RFC3339),
 		"job":          sanitizeName(jobName),
 		"trigger_kind": strings.TrimSpace(triggerKind),
-		"method":       "declaw schedule ready",
+		"method":       "sheep schedule ready",
 	})
 }
 
@@ -4047,7 +4051,7 @@ func (m *Manager) removePromptFile(jobName string) {
 
 func (m *Manager) simpleLabelAction(args []string, pastTense string, action func(string) error) (string, error) {
 	if len(args) != 1 {
-		return "", errors.New("usage: declaw schedule <enable|disable|pause|resume|restart> <job>")
+		return "", errors.New("usage: sheep schedule <enable|disable|pause|resume|restart> <job>")
 	}
 	job, err := m.getJob(args[0])
 	if err != nil {
@@ -4065,7 +4069,7 @@ func (m *Manager) simpleLabelAction(args []string, pastTense string, action func
 
 func (m *Manager) setPausedState(args []string, paused bool, pastTense string) (string, error) {
 	if len(args) != 1 {
-		return "", errors.New("usage: declaw schedule <enable|disable|pause|resume> <job>")
+		return "", errors.New("usage: sheep schedule <enable|disable|pause|resume> <job>")
 	}
 	store, err := m.loadJobs()
 	if err != nil {
@@ -4487,17 +4491,17 @@ func appendLines(path string, lines ...string) error {
 
 func runtimeEnv(job, triggerKind, runDir, scheduledTime string) map[string]string {
 	env := map[string]string{
-		"DECLAW_SCHEDULE_JOB":          sanitizeName(job),
-		"DECLAW_TRIGGER_KIND":          triggerKind,
-		"DECLAW_RUN_DIR":               runDir,
-		"DECLAW_RUN_ROOT":              runDir,
+		"SHEEP_SCHEDULE_JOB":           sanitizeName(job),
+		"SHEEP_TRIGGER_KIND":           triggerKind,
+		"SHEEP_RUN_DIR":                runDir,
+		"SHEEP_RUN_ROOT":               runDir,
 		"AGENT_SCHEDULER_JOB":          sanitizeName(job),
 		"AGENT_SCHEDULER_TRIGGER_KIND": triggerKind,
 		"AGENT_SCHEDULER_RUN_DIR":      runDir,
 		"AGENT_SCHEDULER_RUN_ROOT":     runDir,
 	}
 	if scheduledTime != "" {
-		env["DECLAW_SCHEDULED_TIME"] = scheduledTime
+		env["SHEEP_SCHEDULED_TIME"] = scheduledTime
 		env["AGENT_SCHEDULER_SCHEDULED_TIME"] = scheduledTime
 	}
 	addPassthroughToolEnv(env)
@@ -4522,10 +4526,10 @@ func addPassthroughToolEnv(env map[string]string) {
 func (m *Manager) runtimeEnvForJob(job JobRecord, triggerKind, runDir, scheduledTime string) map[string]string {
 	env := runtimeEnv(job.Name, triggerKind, runDir, scheduledTime)
 	if job.Type == "codex" && job.Config.Kind == "once" && !job.WorkspaceBootstrap {
-		env["DECLAW_CODEX_STATELESS"] = "1"
+		env["SHEEP_CODEX_STATELESS"] = "1"
 	}
 	if job.AgentColor != "" {
-		env["DECLAW_AGENT_COLOR"] = job.AgentColor
+		env["SHEEP_AGENT_COLOR"] = job.AgentColor
 	}
 	return env
 }

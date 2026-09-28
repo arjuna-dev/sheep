@@ -37,9 +37,9 @@ func Commands() []Command {
 		{Name: "/track", Description: "Track the current directory after confirmation"},
 		{Name: "/project-settings", Description: "Manage per-project settings"},
 		{Name: "/chat-settings", Description: "Pin, ignore or rename conversations"},
-		{Name: "/settings", Description: "Show or change declaw settings", Children: SettingsCommands()},
+		{Name: "/settings", Description: "Show or change sheep settings", Children: SettingsCommands()},
 		{Name: "/list", Description: "List tracked projects"},
-		{Name: "/exit", Description: "Exit declaw"},
+		{Name: "/exit", Description: "Exit sheep"},
 	}
 }
 
@@ -93,8 +93,8 @@ func NewLauncher(commands []Command) *Launcher {
 }
 
 func (l *Launcher) Run() (Result, error) {
-	if input := os.Getenv("DECLAW_LAUNCHER_INPUT"); input != "" {
-		_ = os.Unsetenv("DECLAW_LAUNCHER_INPUT")
+	if input := os.Getenv("SHEEP_LAUNCHER_INPUT"); input != "" {
+		_ = os.Unsetenv("SHEEP_LAUNCHER_INPUT")
 		return Result{Line: input, Exit: strings.EqualFold(strings.TrimSpace(input), "/exit")}, nil
 	}
 	model := newLauncherModel(l.commands)
@@ -126,7 +126,7 @@ type launcherModel struct {
 func newLauncherModel(commands []Command) launcherModel {
 	ti := textarea.New()
 	ti.Focus()
-	ti.Placeholder = "Ask declaw..."
+	ti.Placeholder = "Ask sheep..."
 	ti.CharLimit = 4000
 	ti.SetWidth(80)
 	ti.SetHeight(2)
@@ -314,12 +314,12 @@ func shouldAutocomplete(line string, filtered []Command, selected int) bool {
 }
 
 func (m launcherModel) View() string {
-	titleText := "declaw"
+	titleText := "sheep"
 	if len(m.breadcrumbs) > 0 {
 		titleText += " / " + strings.Join(m.breadcrumbs, " / ")
 	}
 	title := lipgloss.NewStyle().Bold(true).Render(titleText)
-	hintText := "Type to ask declaw. Use / for commands. Enter sends, Ctrl+J newline, Esc quits."
+	hintText := "Type to ask sheep. Use / for commands. Enter sends, Ctrl+J newline, Esc quits."
 	if len(m.breadcrumbs) > 0 {
 		hintText = "Use arrows to move, Enter to select or run, Esc/Backspace to go back."
 	}
@@ -335,7 +335,7 @@ func (m launcherModel) View() string {
 	}
 
 	if m.hideCommands() {
-		lines = append(lines, muted.Render("Press Enter to ask declaw. Ctrl+J adds a new line."))
+		lines = append(lines, muted.Render("Press Enter to ask sheep. Ctrl+J adds a new line."))
 	} else if len(m.filtered) == 0 {
 		lines = append(lines, muted.Render("No matching commands"))
 	} else {

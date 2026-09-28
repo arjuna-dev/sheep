@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"declaw/internal/activity"
+	"github.com/arjuna-dev/sheep/internal/activity"
 )
 
 func TestCreateMakesOnlyTheProjectDirectory(t *testing.T) {

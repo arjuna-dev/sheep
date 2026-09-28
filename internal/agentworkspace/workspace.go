@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"declaw/internal/instructions"
+	"github.com/arjuna-dev/sheep/internal/instructions"
 )
 
 //go:embed all:template

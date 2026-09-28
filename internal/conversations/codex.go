@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"declaw/internal/activity"
+	"github.com/arjuna-dev/sheep/internal/activity"
 )
 
 // codexReader reads Codex rollout transcripts.

@@ -7,10 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
-	"declaw/internal/paths"
-	"declaw/internal/scheduler"
+	"github.com/arjuna-dev/sheep/internal/paths"
+	"github.com/arjuna-dev/sheep/internal/scheduler"
 )
 
 type cliHarness struct {
@@ -29,7 +30,7 @@ func newCLIHarness(t *testing.T) *cliHarness {
 
 	agentLogPath := filepath.Join(t.TempDir(), "agent.log")
 	script := "#!/bin/sh\n" +
-		"printf '%s|%s|%s\\n' \"$(basename \"$0\")\" \"$(pwd)\" \"$*\" >> \"$DECLAW_FAKE_AGENT_LOG\"\n" +
+		"printf '%s|%s|%s\\n' \"$(basename \"$0\")\" \"$(pwd)\" \"$*\" >> \"$SHEEP_FAKE_AGENT_LOG\"\n" +
 		"printf 'fake-%s response\\n' \"$(basename \"$0\")\"\n"
 	for _, name := range []string{"codex", "claude"} {
 		path := filepath.Join(binDir, name)
@@ -40,7 +41,7 @@ func newCLIHarness(t *testing.T) *cliHarness {
 
 	t.Setenv("HOME", home)
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	t.Setenv("DECLAW_FAKE_AGENT_LOG", agentLogPath)
+	t.Setenv("SHEEP_FAKE_AGENT_LOG", agentLogPath)
 
 	return &cliHarness{
 		home:         home,
@@ -69,6 +70,22 @@ func (h *cliHarness) run(t *testing.T, args ...string) (int, string, string) {
 	defer stdoutR.Close()
 	defer stderrR.Close()
 
+	// Drain both pipes while the command runs. A pipe holds only 64KB, so
+	// output larger than that (help text, for one) blocks the writer forever
+	// if reading is deferred until after Run returns.
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	var drain sync.WaitGroup
+	drain.Add(2)
+	go func() {
+		defer drain.Done()
+		_, _ = io.Copy(&stdout, stdoutR)
+	}()
+	go func() {
+		defer drain.Done()
+		_, _ = io.Copy(&stderr, stderrR)
+	}()
+
 	os.Stdout = stdoutW
 	os.Stderr = stderrW
 	code := application.Run(args)
@@ -77,14 +94,7 @@ func (h *cliHarness) run(t *testing.T, args ...string) (int, string, string) {
 	os.Stdout = origStdout
 	os.Stderr = origStderr
 
-	var stdout bytes.Buffer
-	var stderr bytes.Buffer
-	if _, err := io.Copy(&stdout, stdoutR); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := io.Copy(&stderr, stderrR); err != nil {
-		t.Fatal(err)
-	}
+	drain.Wait()
 	return code, stdout.String(), stderr.String()
 }
 
@@ -183,7 +193,7 @@ func TestLocalCLIRegressionSuite(t *testing.T) {
 	assert([]string{"project-settings", "demo", "provider", "codex"}, 0, "project demo provider: codex")
 	assert([]string{"project-settings", "demo", "pin", "on"}, 0, "project demo pinned: yes")
 	assert([]string{"project-settings", "demo", "ignore", "on"}, 0, "project demo ignored: yes")
-	assert([]string{"checkout"}, 0, "declaw checkout chat")
+	assert([]string{"checkout"}, 0, "sheep checkout chat")
 	assert([]string{"checkout", "project"}, 0, "no available projects")
 	// The bare `checkout <name>` form is deprecated but must keep working for
 	// existing agent scripts.
@@ -192,7 +202,7 @@ func TestLocalCLIRegressionSuite(t *testing.T) {
 	assert([]string{"project", "settings", "demo", "codex-ui", "codex"}, 0, "project demo codex-ui: codex")
 	assert([]string{"project", "settings", "demo", "claude-ui", "claude"}, 0, "project demo claude-ui: claude")
 	assert([]string{"track", "linked", "--path", linkedDir}, 0, "tracked linked")
-	assert([]string{"schedule"}, 0, "declaw schedule", "Manage native macOS launchd schedules", "schedule pause <job>", "schedule resume <job>")
+	assert([]string{"schedule"}, 0, "sheep schedule", "Manage native macOS launchd schedules", "schedule pause <job>", "schedule resume <job>")
 	assert([]string{"schedule", "codex", "-h"}, 0, "Create a scheduled Codex run")
 	assert([]string{"schedule", "claude", "-h"}, 0, "Create a scheduled Claude Code run")
 	assert([]string{"schedule", "create", "-h"}, 0, "Create a scheduled agent run")

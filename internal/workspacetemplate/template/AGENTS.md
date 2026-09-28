@@ -53,40 +53,40 @@ If those sections are still blank or obviously templated:
 
 When the user wants to schedule future work:
 
-- use `declaw schedule codex ...` for scheduled Codex tasks
-- use `declaw schedule claude ...` for scheduled Claude Code tasks
+- use `sheep schedule codex ...` for scheduled Codex tasks
+- use `sheep schedule claude ...` for scheduled Claude Code tasks
 - always pass `--project <name>` for recurring agent schedules
-- if the target directory already exists but is not tracked, run `declaw track <name> --path <dir>` first, then schedule with `--project <name>`
+- if the target directory already exists but is not tracked, run `sheep track <name> --path <dir>` first, then schedule with `--project <name>`
 - for one-off agent schedules only, `--workspace <path>` or no target is allowed
-- scheduled Codex jobs use declaw's app-server chat UI by default; use `--ui declaw` only for the legacy colored `codex exec` chat UI, and `--ui codex` only when raw Codex TUI output is wanted
-- scheduled Claude jobs use the raw Claude TUI by default; use `--ui declaw` for declaw's chat UI, and `--ui print` for headless `claude -p` runs
+- scheduled Codex jobs use sheep's app-server chat UI by default; use `--ui declaw` only for the legacy colored `codex exec` chat UI, and `--ui codex` only when raw Codex TUI output is wanted
+- scheduled Claude jobs use the raw Claude TUI by default; use `--ui declaw` for sheep's chat UI, and `--ui print` for headless `claude -p` runs
 - only schedule future work when an agent should run
 - only avoid scheduling when the user clearly does not want a scheduled action
 
-## Declaw CLI
+## Sheep CLI
 
-`declaw` is the primary local tool for this workspace. Use it whenever the user wants to manage assistant workspaces, open a configured-agent session in a tracked project, or schedule future agent work.
+`sheep` is the primary local tool for this workspace. Use it whenever the user wants to manage assistant workspaces, open a configured-agent session in a tracked project, or schedule future agent work.
 
 Core commands:
 
 ```sh
-declaw list
-declaw create <name> --into <parent-dir>
-declaw track <name> --path <existing-dir>
-declaw path <name>
-declaw checkout <name>
-declaw settings provider codex
-declaw settings provider claude
-declaw settings terminal [terminal|ghostty]
-declaw project settings <name> provider [codex|claude|inherit]
-declaw ai-agent "<task>"
-declaw schedule list
-declaw schedule create <job> --provider [codex|claude|default] --project <name> --ui <mode> --daily HH:MM --prompt "<task>"
-declaw schedule codex <job> --project <name> --daily HH:MM --prompt "<task>"
-declaw schedule claude <job> --project <name> --daily HH:MM --prompt "<task>"
+sheep list
+sheep create <name> --into <parent-dir>
+sheep track <name> --path <existing-dir>
+sheep path <name>
+sheep checkout <name>
+sheep settings provider codex
+sheep settings provider claude
+sheep settings terminal [terminal|ghostty]
+sheep project settings <name> provider [codex|claude|inherit]
+sheep ai-agent "<task>"
+sheep schedule list
+sheep schedule create <job> --provider [codex|claude|default] --project <name> --ui <mode> --daily HH:MM --prompt "<task>"
+sheep schedule codex <job> --project <name> --daily HH:MM --prompt "<task>"
+sheep schedule claude <job> --project <name> --daily HH:MM --prompt "<task>"
 ```
 
-Use `declaw schedule codex ...` or `declaw schedule claude ...` when the user wants future agent work to run by itself. Use `declaw schedule create ... --provider default` when the provider should follow the tracked project's override first and fall back to `declaw settings provider`. Use `declaw checkout <project>` when the user wants to chat in an existing tracked project context now; it follows the tracked project's provider override first and otherwise uses `declaw settings provider`.
+Use `sheep schedule codex ...` or `sheep schedule claude ...` when the user wants future agent work to run by itself. Use `sheep schedule create ... --provider default` when the provider should follow the tracked project's override first and fall back to `sheep settings provider`. Use `sheep checkout <project>` when the user wants to chat in an existing tracked project context now; it follows the tracked project's provider override first and otherwise uses `sheep settings provider`.
 
 ## Handoff After Bootstrap
 

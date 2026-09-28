@@ -51,7 +51,7 @@ func shouldIgnoreActivityPath(harness Harness, path string) bool {
 	return strings.Contains(path, "/.codex/visualizations/") || strings.Contains(path, "/.codex/attachments/")
 }
 
-// IsInternalActivityPath identifies agent-owned and declaw-owned workspaces
+// IsInternalActivityPath identifies agent-owned and sheep-owned workspaces
 // that should not become automatically discovered user projects. Explicitly
 // tracked projects are still retained by the project registry.
 func IsInternalActivityPath(path string) bool {
@@ -82,6 +82,9 @@ func isInternalActivityPath(path string) bool {
 		filepath.Join(applicationSupport, "com.hermes.agent"),
 		filepath.Join(applicationSupport, "Pi"),
 		filepath.Join(applicationSupport, "pi"),
+		filepath.Join(applicationSupport, "sheep", "ai-agent"),
+		filepath.Join(applicationSupport, "sheep", "support", "runs"),
+		// Pre-rename locations, still present on upgraded machines.
 		filepath.Join(applicationSupport, "declaw", "ai-agent"),
 		filepath.Join(applicationSupport, "declaw", "support", "runs"),
 	}
@@ -90,9 +93,11 @@ func isInternalActivityPath(path string) bool {
 			return true
 		}
 	}
-	declawProjectsRoot := filepath.Join(applicationSupport, "declaw", "projects")
-	if pathWithin(path, filepath.ToSlash(filepath.Clean(declawProjectsRoot))) && hasPathComponent(path, "WORKSPACE") {
-		return true
+	for _, appName := range []string{"sheep", "declaw"} {
+		projectsRoot := filepath.Join(applicationSupport, appName, "projects")
+		if pathWithin(path, filepath.ToSlash(filepath.Clean(projectsRoot))) && hasPathComponent(path, "WORKSPACE") {
+			return true
+		}
 	}
 	return false
 }

@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"declaw/internal/activity"
+	"github.com/arjuna-dev/sheep/internal/activity"
 )
 
 // claudeReader reads Claude Code transcripts.

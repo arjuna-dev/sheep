@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"declaw/internal/projects"
+	"github.com/arjuna-dev/sheep/internal/projects"
 )
 
 func TestProjectSettingsCommandsUseFriendlyLabelsAndCanonicalLines(t *testing.T) {
