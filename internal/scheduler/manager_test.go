@@ -76,30 +76,6 @@ func TestScheduledTerminalCommandReadsGlobalSetting(t *testing.T) {
 	}
 }
 
-func TestDeclawAgentColorValidation(t *testing.T) {
-	for _, value := range []string{"green", "cyan", " Magenta "} {
-		if err := validateDeclawAgentColor(value); err != nil {
-			t.Fatalf("validateDeclawAgentColor(%q) returned error: %v", value, err)
-		}
-	}
-	if err := validateDeclawAgentColor("orange"); err == nil {
-		t.Fatal("validateDeclawAgentColor(\"orange\") returned nil, want error")
-	}
-}
-
-func TestValidateAgentColorFlagRequiresDeclawUI(t *testing.T) {
-	if err := validateAgentColorFlag("declaw", "cyan"); err != nil {
-		t.Fatalf("validateAgentColorFlag returned error: %v", err)
-	}
-	err := validateAgentColorFlag("codex", "cyan")
-	if err == nil {
-		t.Fatal("validateAgentColorFlag returned nil, want error")
-	}
-	if got := err.Error(); got != "--agent-color only applies to --ui sheep" {
-		t.Fatalf("validateAgentColorFlag error = %q", got)
-	}
-}
-
 func TestScheduleSupportsAllHarnesses(t *testing.T) {
 	for _, harness := range []string{"pi", "hermes", "codex", "claude"} {
 		if err := validateProvider(harness); err != nil {
@@ -121,31 +97,6 @@ func TestNativeScheduledPromptDoesNotRequireMemoryFiles(t *testing.T) {
 	}
 }
 
-func TestDeclawColorsHelpListsDefault(t *testing.T) {
-	help := declawColorsHelp()
-	if !strings.Contains(help, "green (default)") {
-		t.Fatalf("declawColorsHelp() = %q, want green default", help)
-	}
-	if !strings.Contains(help, "--agent-color <name>") {
-		t.Fatalf("declawColorsHelp() = %q, want usage example", help)
-	}
-}
-
-func TestJobPayloadArgsIncludeAgentColor(t *testing.T) {
-	manager := &Manager{}
-	record := JobRecord{
-		Name:       "demo",
-		Type:       "codex",
-		UI:         "declaw",
-		AgentColor: "cyan",
-	}
-	args := manager.jobPayloadArgs(record)
-	got := strings.Join(args, " ")
-	if !strings.Contains(got, "--agent-color cyan") {
-		t.Fatalf("jobPayloadArgs() = %q, want agent color flag", got)
-	}
-}
-
 func TestProviderValidation(t *testing.T) {
 	for _, value := range []string{"codex", "claude", " Codex "} {
 		if err := validateProvider(value); err != nil {
@@ -158,14 +109,14 @@ func TestProviderValidation(t *testing.T) {
 }
 
 func TestClaudeUIValidationIncludesDeclaw(t *testing.T) {
-	for _, value := range []string{"claude", "declaw", "print", " Declaw "} {
+	for _, value := range []string{"claude", "print"} {
 		if err := validateClaudeUI(value); err != nil {
 			t.Fatalf("validateClaudeUI(%q) returned error: %v", value, err)
 		}
 	}
 	if err := validateClaudeUI("app-server"); err == nil {
 		t.Fatal("validateClaudeUI(\"app-server\") returned nil, want error")
-	} else if got := err.Error(); got != `invalid --ui "app-server" for Claude schedules; "app-server" belongs to `+"`sheep schedule codex`"+`. Valid Claude values: claude, sheep, print. See `+"`sheep schedule claude -h`" {
+	} else if got := err.Error(); got != `invalid --ui "app-server" for Claude schedules; "app-server" belongs to `+"`sheep schedule codex`"+`. Valid Claude values: claude, print. See `+"`sheep schedule claude -h`" {
 		t.Fatalf("validateClaudeUI error = %q", got)
 	}
 }
@@ -175,7 +126,7 @@ func TestCodexUIValidationErrorHint(t *testing.T) {
 	if err == nil {
 		t.Fatal("validateCodexUI(\"claude\") returned nil, want error")
 	}
-	want := `invalid --ui "claude" for Codex schedules; "claude" belongs to ` + "`sheep schedule claude`" + `. Valid Codex values: app-server, sheep, codex. See ` + "`sheep schedule codex -h`"
+	want := `invalid --ui "claude" for Codex schedules; "claude" belongs to ` + "`sheep schedule claude`" + `. Valid Codex values: app-server, codex. See ` + "`sheep schedule codex -h`"
 	if err.Error() != want {
 		t.Fatalf("validateCodexUI error = %q, want %q", err.Error(), want)
 	}
@@ -203,7 +154,7 @@ func TestParseClaudeStreamJSONLineAssistantContent(t *testing.T) {
 }
 
 func TestClaudeCommandForDeclawUI(t *testing.T) {
-	program, args := claudeCommandForUI("hello", "/tmp/workspace", "declaw")
+	program, args := claudeCommandForUI("hello", "/tmp/workspace", "print")
 	if program != "claude" {
 		t.Fatalf("program = %q, want claude", program)
 	}
@@ -352,10 +303,8 @@ func TestValidateResumeJobRejectsExpiredOneOff(t *testing.T) {
 
 func TestNonRawUIPromptsDoNotIncludeSessionTranscriptInstruction(t *testing.T) {
 	for name, prompt := range map[string]string{
-		"codex declaw":  buildCodexPrompt("do work", true, true, "declaw"),
-		"codex app":     buildCodexPrompt("do work", true, true, "app-server"),
-		"claude declaw": buildClaudePrompt("do work", true, true, "declaw"),
-		"claude print":  buildClaudePrompt("do work", true, true, "print"),
+		"codex app":    buildCodexPrompt("do work", true, true, "app-server"),
+		"claude print": buildClaudePrompt("do work", true, true, "print"),
 	} {
 		if strings.Contains(prompt, rawUISessionTranscriptInstruction) {
 			t.Fatalf("%s prompt included transcript instruction: %q", name, prompt)

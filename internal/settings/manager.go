@@ -187,19 +187,19 @@ func ValidateCodexReasoningMode(value string) error {
 
 func ValidateCodexUI(value string) error {
 	switch normalizeCodexUI(value) {
-	case "app-server", "declaw", "codex":
+	case "app-server", "codex":
 		return nil
 	default:
-		return fmt.Errorf("codex UI must be app-server, declaw, or codex, got %q", value)
+		return fmt.Errorf("codex UI must be app-server or codex, got %q", value)
 	}
 }
 
 func ValidateClaudeUI(value string) error {
 	switch normalizeClaudeUI(value) {
-	case "claude", "declaw", "print":
+	case "claude", "print":
 		return nil
 	default:
-		return fmt.Errorf("claude UI must be claude, declaw, or print, got %q", value)
+		return fmt.Errorf("claude UI must be claude or print, got %q", value)
 	}
 }
 
@@ -307,7 +307,20 @@ func normalizeCodexUI(value string) string {
 	if value == "" {
 		return DefaultCodexUI
 	}
-	return value
+	return retireDeclawUI(value, DefaultCodexUI)
+}
+
+// retireDeclawUI maps the removed built-in chat UI onto a supported value.
+//
+// Settings written before the UI was removed still hold "declaw" on disk, so
+// reading them must not surface a value the scheduler can no longer dispatch.
+func retireDeclawUI(value, fallback string) string {
+	switch value {
+	case "declaw", "sheep":
+		return fallback
+	default:
+		return value
+	}
 }
 
 func normalizeClaudeUI(value string) string {
@@ -315,7 +328,7 @@ func normalizeClaudeUI(value string) string {
 	if value == "" {
 		return DefaultClaudeUI
 	}
-	return value
+	return retireDeclawUI(value, DefaultClaudeUI)
 }
 
 func normalizeTerminal(value string) string {

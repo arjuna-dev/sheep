@@ -208,7 +208,6 @@ func TestLocalCLIRegressionSuite(t *testing.T) {
 	assert([]string{"schedule", "create", "-h"}, 0, "Create a scheduled agent run")
 	assert([]string{"schedule", "edit", "-h"}, 0, "Edit an existing schedule")
 	assert([]string{"schedule", "list"}, 0, "no jobs installed")
-	assert([]string{"schedule", "colors"}, 0, "green (default)")
 
 	assert([]string{"ai-agent", "Write a smoke test response."}, 0, "fake-claude response")
 	agentWorkspace, err := paths.AgentWorkspaceDir()

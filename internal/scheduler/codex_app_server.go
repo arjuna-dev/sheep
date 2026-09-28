@@ -58,7 +58,7 @@ func runCodexAppServerChat(prompt, workspace, jobName string, extraEnv map[strin
 	agentName := sheepAgentName(workspace)
 	stateless := codexAppServerStateless(extraEnv)
 	if !stateless {
-		printRecentSheepChatHistory(workspace, agentName, sheepChatHistoryLimit, "")
+		printRecentSheepChatHistory(workspace, agentName, sheepChatHistoryLimit)
 	}
 
 	transcriptPath := ""
@@ -88,7 +88,7 @@ func runCodexAppServerChat(prompt, workspace, jobName string, extraEnv map[strin
 		}
 		_ = markRunComplete(completionRoot(extraEnv), sanitizeName(jobName), envValue(extraEnv, "SHEEP_TRIGGER_KIND"), "Codex app-server", "")
 		if displayMessage != "" {
-			printSheepChatMessage(agentName, displayMessage, "")
+			printSheepChatMessage(agentName, displayMessage)
 			if transcriptPath != "" {
 				_ = appendSheepChatMessage(transcriptPath, agentName, displayMessage)
 			}
@@ -146,7 +146,7 @@ func runCodexAppServerChat(prompt, workspace, jobName string, extraEnv map[strin
 			continue
 		}
 		if displayMessage != "" {
-			printSheepChatMessage(agentName, displayMessage, "")
+			printSheepChatMessage(agentName, displayMessage)
 			if transcriptPath != "" {
 				_ = appendSheepChatMessage(transcriptPath, agentName, displayMessage)
 			}

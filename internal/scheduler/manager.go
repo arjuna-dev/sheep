@@ -9,7 +9,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"os/user"
@@ -81,20 +80,6 @@ func codexExecArgs(mode string) []string {
 var declawSpinnerFrames = []string{"|", "/", "-", "\\"}
 
 const sheepChatHistoryLimit = 3
-
-const defaultDeclawAgentColor = "green"
-
-var sheepAgentColors = []struct {
-	Name string
-	ANSI string
-}{
-	{Name: "green", ANSI: ansiGreen},
-	{Name: "yellow", ANSI: "\x1b[33m"},
-	{Name: "blue", ANSI: "\x1b[34m"},
-	{Name: "magenta", ANSI: "\x1b[35m"},
-	{Name: "cyan", ANSI: "\x1b[36m"},
-	{Name: "red", ANSI: "\x1b[31m"},
-}
 
 type Manager struct {
 	projects        *projects.Manager
@@ -185,8 +170,6 @@ func (m *Manager) Execute(args []string) (string, error) {
 		return m.removeAll(args[1:])
 	case "prune-once":
 		return m.pruneOnce(args[1:])
-	case "colors":
-		return declawColorsHelp(), nil
 	case "get-prompt":
 		return m.getPrompt(args[1:])
 	case "get-time":
@@ -711,7 +694,6 @@ func (m *Manager) scheduleCodex(args []string) (string, error) {
 		Prompt:             effectivePrompt,
 		Workspace:          resolvedWorkspace,
 		UI:                 normalizeCodexUI(*ui),
-		AgentColor:         normalizeDeclawAgentColor(*agentColor),
 		Cwd:                *cwd,
 		Stdout:             *stdout,
 		Stderr:             *stderr,
@@ -810,7 +792,6 @@ func (m *Manager) scheduleClaude(args []string) (string, error) {
 		Prompt:             effectivePrompt,
 		Workspace:          resolvedWorkspace,
 		UI:                 normalizeClaudeUI(*ui),
-		AgentColor:         normalizeDeclawAgentColor(*agentColor),
 		Cwd:                *cwd,
 		Stdout:             *stdout,
 		Stderr:             *stderr,
@@ -1159,7 +1140,7 @@ func (m *Manager) edit(args []string) (string, error) {
 			if err := validateAgentColorFlag(record.UI, *agentColor); err != nil {
 				return "", err
 			}
-			record.AgentColor = normalizeDeclawAgentColor(*agentColor)
+			record.AgentColor = ""
 		} else if *clearAgentColor {
 			record.AgentColor = ""
 		}
@@ -1194,7 +1175,7 @@ func (m *Manager) edit(args []string) (string, error) {
 			if err := validateAgentColorFlag(record.UI, *agentColor); err != nil {
 				return "", err
 			}
-			record.AgentColor = normalizeDeclawAgentColor(*agentColor)
+			record.AgentColor = ""
 		} else if *clearAgentColor {
 			record.AgentColor = ""
 		}
@@ -1576,20 +1557,22 @@ func normalizeCodexUI(value string) string {
 	if strings.TrimSpace(value) == "" {
 		return settings.DefaultCodexUI
 	}
-	return normalizeUIName(strings.ToLower(strings.TrimSpace(value)))
+	return retireDeclawUI(strings.ToLower(strings.TrimSpace(value)), settings.DefaultCodexUI)
 }
 
-// normalizeUIName maps the tool's own chat UI to its stored name.
+// retireDeclawUI maps the removed built-in chat UI onto a supported value.
 //
-// The value is persisted in job definitions as "declaw", so the rename to
-// sheep cannot change it without invalidating every scheduled job already on
-// disk. Accept "sheep" as an alias so current docs and new jobs can use the
-// new name while old jobs keep working.
-func normalizeUIName(value string) string {
-	if value == "sheep" {
-		return "declaw"
+// The selector was persisted in job definitions and settings as "declaw", so
+// those values are still on disk even though the UI itself is gone. Folding
+// them into the harness default keeps existing jobs runnable instead of
+// letting a stale value reach a switch that no longer handles it.
+func retireDeclawUI(value, fallback string) string {
+	switch value {
+	case "declaw", "sheep":
+		return fallback
+	default:
+		return value
 	}
-	return value
 }
 
 func effectiveCodexUI(value string) string {
@@ -1598,14 +1581,14 @@ func effectiveCodexUI(value string) string {
 
 func validateCodexUI(value string) error {
 	switch normalizeCodexUI(value) {
-	case "app-server", "declaw", "codex":
+	case "app-server", "codex":
 		return nil
 	default:
 		switch normalizeCodexUI(value) {
 		case "claude", "print":
-			return fmt.Errorf("invalid --ui %q for Codex schedules; %q belongs to `sheep schedule claude`. Valid Codex values: app-server, sheep, codex. See `sheep schedule codex -h`", value, normalizeCodexUI(value))
+			return fmt.Errorf("invalid --ui %q for Codex schedules; %q belongs to `sheep schedule claude`. Valid Codex values: app-server, codex. See `sheep schedule codex -h`", value, normalizeCodexUI(value))
 		default:
-			return fmt.Errorf("invalid --ui %q for Codex schedules; valid values: app-server, sheep, codex. See `sheep schedule codex -h`", value)
+			return fmt.Errorf("invalid --ui %q for Codex schedules; valid values: app-server, codex. See `sheep schedule codex -h`", value)
 		}
 	}
 }
@@ -1614,7 +1597,7 @@ func normalizeClaudeUI(value string) string {
 	if strings.TrimSpace(value) == "" {
 		return settings.DefaultClaudeUI
 	}
-	return normalizeUIName(strings.ToLower(strings.TrimSpace(value)))
+	return retireDeclawUI(strings.ToLower(strings.TrimSpace(value)), settings.DefaultClaudeUI)
 }
 
 func effectiveClaudeUI(value string) string {
@@ -1668,65 +1651,28 @@ func scheduledTerminalDisplayName(terminal string) string {
 
 func validateClaudeUI(value string) error {
 	switch normalizeClaudeUI(value) {
-	case "claude", "declaw", "print":
+	case "claude", "print":
 		return nil
 	default:
 		switch normalizeClaudeUI(value) {
 		case "app-server", "codex":
-			return fmt.Errorf("invalid --ui %q for Claude schedules; %q belongs to `sheep schedule codex`. Valid Claude values: claude, sheep, print. See `sheep schedule claude -h`", value, normalizeClaudeUI(value))
+			return fmt.Errorf("invalid --ui %q for Claude schedules; %q belongs to `sheep schedule codex`. Valid Claude values: claude, print. See `sheep schedule claude -h`", value, normalizeClaudeUI(value))
 		default:
-			return fmt.Errorf("invalid --ui %q for Claude schedules; valid values: claude, sheep, print. See `sheep schedule claude -h`", value)
+			return fmt.Errorf("invalid --ui %q for Claude schedules; valid values: claude, print. See `sheep schedule claude -h`", value)
 		}
 	}
 }
 
-func normalizeDeclawAgentColor(value string) string {
-	return strings.ToLower(strings.TrimSpace(value))
-}
-
-func effectiveDeclawAgentColor(value string) string {
-	if normalizeDeclawAgentColor(value) == "" {
-		return defaultDeclawAgentColor
-	}
-	return normalizeDeclawAgentColor(value)
-}
-
-func validateDeclawAgentColor(value string) error {
-	color := normalizeDeclawAgentColor(value)
-	for _, option := range sheepAgentColors {
-		if option.Name == color {
-			return nil
-		}
-	}
-	return fmt.Errorf("invalid --agent-color %q. Run `sheep schedule colors` for valid options", value)
-}
-
+// validateAgentColorFlag rejects --agent-color, which only ever styled the
+// built-in chat UI that has since been removed. The flag is still parsed so
+// stored job definitions and existing scripts do not fail to load, but asking
+// for a color now reports plainly that there is nothing to color.
 func validateAgentColorFlag(ui, color string) error {
+	_ = ui
 	if strings.TrimSpace(color) == "" {
 		return nil
 	}
-	if strings.ToLower(strings.TrimSpace(ui)) != "declaw" {
-		return errors.New("--agent-color only applies to --ui sheep")
-	}
-	return validateDeclawAgentColor(color)
-}
-
-func declawColorsHelp() string {
-	lines := []string{
-		"sheep schedule colors",
-		"",
-		"Available agent colors for `--ui sheep`:",
-	}
-	for _, option := range sheepAgentColors {
-		label := option.Name
-		if option.Name == defaultDeclawAgentColor {
-			label += " (default)"
-		}
-		lines = append(lines, "  "+colorize(label, option.ANSI))
-	}
-	lines = append(lines, "", "Usage: sheep schedule codex <job> --ui sheep --agent-color <name> ...")
-	lines = append(lines, "       sheep schedule claude <job> --ui sheep --agent-color <name> ...")
-	return strings.Join(lines, "\n")
+	return errors.New("--agent-color is no longer supported: the built-in chat UI it styled has been removed")
 }
 
 func validateWorkspaceDir(path string) error {
@@ -2172,7 +2118,7 @@ func (m *Manager) RunInteractiveSession(provider, workspace, jobName, prompt, ui
 				return cmd.Run()
 			}
 			return runCodexDirect(prompt, workspace, jobName, map[string]string{}, codexReasoningMode)
-		case "declaw", "app-server":
+		case "app-server":
 			return runCodexWithUI(prompt, workspace, jobName, ui, map[string]string{}, agentColor, codexReasoningMode)
 		default:
 			return fmt.Errorf("unknown Codex UI %q", ui)
@@ -2193,7 +2139,7 @@ func (m *Manager) RunInteractiveSession(provider, workspace, jobName, prompt, ui
 				return cmd.Run()
 			}
 			return runClaudeDirect(prompt, workspace, jobName, map[string]string{})
-		case "declaw", "print":
+		case "print":
 			return runClaudeWithUI(prompt, workspace, jobName, ui, map[string]string{}, agentColor)
 		default:
 			return fmt.Errorf("unknown Claude UI %q", ui)
@@ -2452,8 +2398,6 @@ func runCodexWithUI(prompt, workspace, jobName, ui string, extraEnv map[string]s
 	switch effectiveCodexUI(ui) {
 	case "codex":
 		return runCodexDirect(prompt, workspace, jobName, extraEnv, codexReasoningMode)
-	case "declaw":
-		return runDeclawCodexChat(prompt, workspace, jobName, extraEnv, agentColor)
 	case "app-server":
 		return runCodexAppServerChat(prompt, workspace, jobName, extraEnv)
 	default:
@@ -2504,161 +2448,6 @@ type codexExecItem struct {
 type sheepChatMessage struct {
 	Role string
 	Text string
-}
-
-type sheepChatTurnRunner interface {
-	ProviderName() string
-	MissingPromptError() string
-	CommandName() string
-	LogFileName() string
-	RawSessionLabel() string
-	RawSessionCommand(sessionID string) string
-	RunTurn(sessionID, prompt, workspace string, extraEnv map[string]string, stderrPath string) (string, string, error)
-}
-
-type codexSheepChatRunner struct{}
-
-func (codexSheepChatRunner) ProviderName() string {
-	return "Codex"
-}
-
-func (codexSheepChatRunner) MissingPromptError() string {
-	return "missing Codex prompt"
-}
-
-func (codexSheepChatRunner) CommandName() string {
-	return "codex"
-}
-
-func (codexSheepChatRunner) LogFileName() string {
-	return "codex-exec.err.log"
-}
-
-func (codexSheepChatRunner) RawSessionLabel() string {
-	return "Raw Codex session"
-}
-
-func (codexSheepChatRunner) RawSessionCommand(sessionID string) string {
-	return "codex resume " + sessionID
-}
-
-func (codexSheepChatRunner) RunTurn(sessionID, prompt, workspace string, extraEnv map[string]string, stderrPath string) (string, string, error) {
-	return runCodexExecTurn(sessionID, prompt, workspace, extraEnv, stderrPath)
-}
-
-func runDeclawCodexChat(prompt, workspace, jobName string, extraEnv map[string]string, agentColor string) error {
-	return runDeclawProviderChat(prompt, workspace, jobName, extraEnv, codexSheepChatRunner{}, agentColor)
-}
-
-func runDeclawProviderChat(prompt, workspace, jobName string, extraEnv map[string]string, runner sheepChatTurnRunner, agentColor string) error {
-	if _, err := exec.LookPath(runner.CommandName()); err != nil {
-		return fmt.Errorf("%s command not found in PATH", runner.CommandName())
-	}
-	logPath := filepath.Join(os.TempDir(), "declaw-"+strings.ToLower(runner.ProviderName())+"-chat.err.log")
-	if runDir := envValue(extraEnv, "SHEEP_RUN_DIR"); strings.TrimSpace(runDir) != "" {
-		logPath = filepath.Join(runDir, runner.LogFileName())
-	}
-
-	fmt.Println("declaw")
-	fmt.Println()
-
-	agentName := sheepAgentName(workspace)
-	printRecentSheepChatHistory(workspace, agentName, sheepChatHistoryLimit, agentColor)
-
-	transcriptPath := ""
-	sessionID := ""
-	if strings.TrimSpace(prompt) != "" {
-		var err error
-		transcriptPath, err = startSheepChatTranscript(workspace, jobName, prompt)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "warning: could not create visible chat transcript: %s\n", err)
-		}
-
-		displayMessage := ""
-		sessionID, displayMessage, err = runner.RunTurn("", prompt, workspace, extraEnv, logPath)
-		if err != nil {
-			return err
-		}
-		_ = markRunComplete(completionRoot(extraEnv), sanitizeName(jobName), envValue(extraEnv, "SHEEP_TRIGGER_KIND"), runner.ProviderName()+" sheep chat", "")
-		if displayMessage != "" {
-			printSheepChatMessage(agentName, displayMessage, agentColor)
-		}
-		if transcriptPath != "" && displayMessage != "" {
-			_ = appendSheepChatMessage(transcriptPath, agentName, displayMessage)
-		}
-		if sessionID == "" {
-			return fmt.Errorf("%s did not return a resumable session id", runner.ProviderName())
-		}
-	}
-
-	for {
-		input, err := readSheepChatInput()
-		if err != nil {
-			if errors.Is(err, io.EOF) {
-				return nil
-			}
-			return err
-		}
-		message := input.Message
-		if message == "" {
-			continue
-		}
-		redrawUserInput(input.Display)
-		switch strings.ToLower(message) {
-		case "q", "quit", "exit":
-			fmt.Println("bye")
-			return nil
-		case "/raw":
-			if sessionID == "" {
-				fmt.Printf("%s is available after the first message.\n", runner.RawSessionLabel())
-				continue
-			}
-			fmt.Printf("%s: %s\n", runner.RawSessionLabel(), runner.RawSessionCommand(sessionID))
-			fmt.Printf("Raw log: %s\n", logPath)
-			continue
-		case "/info":
-			if jobName != "" {
-				fmt.Printf("Job: %s\n", jobName)
-			}
-			if workspace != "" {
-				fmt.Printf("Workspace: %s\n", workspace)
-			}
-			fmt.Printf("Raw log: %s\n", logPath)
-			if transcriptPath != "" {
-				fmt.Printf("Visible chat transcript: %s\n", transcriptPath)
-			}
-			continue
-		}
-
-		firstMessage := sessionID == ""
-		if transcriptPath == "" && firstMessage {
-			var err error
-			transcriptPath, err = startSheepChatTranscript(workspace, jobName, message)
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "warning: could not create visible chat transcript: %s\n", err)
-			}
-		} else if transcriptPath != "" {
-			_ = appendSheepChatMessage(transcriptPath, "User", message)
-		}
-		nextSessionID, displayMessage, err := runner.RunTurn(sessionID, message, workspace, extraEnv, logPath)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "follow-up failed: %s\n", err)
-			fmt.Fprintf(os.Stderr, "You can try again, or open the raw session with /raw.\n")
-			continue
-		}
-		if displayMessage != "" {
-			printSheepChatMessage(agentName, displayMessage, agentColor)
-		}
-		if transcriptPath != "" && displayMessage != "" {
-			_ = appendSheepChatMessage(transcriptPath, agentName, displayMessage)
-		}
-		if nextSessionID != "" {
-			sessionID = nextSessionID
-		}
-		if firstMessage && sessionID == "" {
-			return fmt.Errorf("%s did not return a resumable session id", runner.ProviderName())
-		}
-	}
 }
 
 func runCodexExecTurn(threadID, prompt, workspace string, extraEnv map[string]string, stderrPath string) (string, string, error) {
@@ -2771,7 +2560,7 @@ func appendSheepChatMessage(path, role, message string) error {
 	return appendLines(path, fmt.Sprintf("## %s", role), "", strings.TrimSpace(message), "")
 }
 
-func printRecentSheepChatHistory(workspace, agentName string, limit int, agentColor string) {
+func printRecentSheepChatHistory(workspace, agentName string, limit int) {
 	if strings.TrimSpace(workspace) == "" || limit <= 0 {
 		return
 	}
@@ -2791,7 +2580,7 @@ func printRecentSheepChatHistory(workspace, agentName string, limit int, agentCo
 		}
 		fmt.Println(colorize(filepath.Base(path), ansiDim))
 		for _, message := range messages {
-			printSheepChatMessage(normalizeTranscriptRole(message.Role, agentName), message.Text, agentColor)
+			printSheepChatMessage(normalizeTranscriptRole(message.Role, agentName), message.Text)
 		}
 	}
 	fmt.Println(colorize("End recent chat", ansiDim))
@@ -2838,12 +2627,12 @@ func normalizeTranscriptRole(role, agentName string) string {
 	return role
 }
 
-func printSheepChatMessage(role, message, agentColor string) {
+func printSheepChatMessage(role, message string) {
 	role = strings.TrimSpace(role)
 	if role == "" {
-		role = "Declaw"
+		role = "Sheep"
 	}
-	color := sheepAgentANSI(agentColor)
+	color := ansiGreen
 	if strings.EqualFold(role, "You") || strings.EqualFold(role, "User") {
 		color = ansiBlue
 		role = "You"
@@ -2907,16 +2696,6 @@ func colorize(value, color string) string {
 		return value
 	}
 	return color + value + ansiReset
-}
-
-func sheepAgentANSI(color string) string {
-	name := effectiveDeclawAgentColor(color)
-	for _, option := range sheepAgentColors {
-		if option.Name == name {
-			return option.ANSI
-		}
-	}
-	return ansiGreen
 }
 
 func runDeclawSpinner(done <-chan struct{}) {
@@ -2985,17 +2764,11 @@ func (m *Manager) launchCodex(prompt, workspace, jobName, ui string, extraEnv ma
 	switch effectiveCodexUI(ui) {
 	case "codex":
 		return m.launchCodexInteractive(prompt, workspace, jobName, extraEnv)
-	case "declaw":
-		return m.launchDeclawCodexChat(prompt, workspace, jobName, extraEnv, agentColor)
 	case "app-server":
 		return m.launchAppServerCodexChat(prompt, workspace, jobName, extraEnv)
 	default:
 		return fmt.Errorf("unknown Codex UI %q", ui)
 	}
-}
-
-func (m *Manager) launchDeclawCodexChat(prompt, workspace, jobName string, extraEnv map[string]string, agentColor string) error {
-	return m.launchCodexChatTerminal(prompt, workspace, jobName, "declaw", extraEnv, agentColor)
 }
 
 func (m *Manager) launchAppServerCodexChat(prompt, workspace, jobName string, extraEnv map[string]string) error {
@@ -3004,10 +2777,6 @@ func (m *Manager) launchAppServerCodexChat(prompt, workspace, jobName string, ex
 
 func (m *Manager) launchCodexChatTerminal(prompt, workspace, jobName, ui string, extraEnv map[string]string, agentColor string) error {
 	return m.launchAgentChatTerminal("codex", effectiveCodexUI(ui), prompt, workspace, jobName, extraEnv, agentColor)
-}
-
-func (m *Manager) launchDeclawClaudeChat(prompt, workspace, jobName string, extraEnv map[string]string, agentColor string) error {
-	return m.launchAgentChatTerminal("claude", "declaw", prompt, workspace, jobName, extraEnv, agentColor)
 }
 
 func (m *Manager) launchAgentChatTerminal(provider, ui, prompt, workspace, jobName string, extraEnv map[string]string, agentColor string) error {
@@ -3122,14 +2891,6 @@ func codexCommandWithReasoning(prompt, workspace, reasoningMode string) (string,
 
 func codexCommandForUI(prompt, workspace, ui string) (string, []string) {
 	switch effectiveCodexUI(ui) {
-	case "declaw":
-		args := append([]string{"exec"}, codexExecArgs("default")...)
-		args = append(args, "--json", "--skip-git-repo-check")
-		if workspace != "" {
-			args = append(args, "-C", workspace)
-		}
-		args = append(args, prompt)
-		return "codex", args
 	case "app-server":
 		args := []string{"app-server"}
 		args = append(args, "--listen", "stdio://", prompt)
@@ -3142,8 +2903,6 @@ func (m *Manager) launchClaude(prompt, workspace, jobName, ui string, extraEnv m
 	switch effectiveClaudeUI(ui) {
 	case "claude":
 		return m.launchClaudeInteractive(prompt, workspace, jobName, extraEnv)
-	case "declaw":
-		return m.launchDeclawClaudeChat(prompt, workspace, jobName, extraEnv, agentColor)
 	case "print":
 		return runClaudePrint(prompt, workspace, jobName, extraEnv)
 	default:
@@ -3237,47 +2996,11 @@ func runClaudeWithUI(prompt, workspace, jobName, ui string, extraEnv map[string]
 	switch effectiveClaudeUI(ui) {
 	case "claude":
 		return runClaudeDirect(prompt, workspace, jobName, extraEnv)
-	case "declaw":
-		return runDeclawClaudeChat(prompt, workspace, jobName, extraEnv, agentColor)
 	case "print":
 		return runClaudePrint(prompt, workspace, jobName, extraEnv)
 	default:
 		return fmt.Errorf("unknown Claude UI %q", ui)
 	}
-}
-
-type claudeSheepChatRunner struct{}
-
-func (claudeSheepChatRunner) ProviderName() string {
-	return "Claude"
-}
-
-func (claudeSheepChatRunner) MissingPromptError() string {
-	return "missing Claude prompt"
-}
-
-func (claudeSheepChatRunner) CommandName() string {
-	return "claude"
-}
-
-func (claudeSheepChatRunner) LogFileName() string {
-	return "claude-print.err.log"
-}
-
-func (claudeSheepChatRunner) RawSessionLabel() string {
-	return "Raw Claude session"
-}
-
-func (claudeSheepChatRunner) RawSessionCommand(sessionID string) string {
-	return "claude --resume " + sessionID
-}
-
-func (claudeSheepChatRunner) RunTurn(sessionID, prompt, workspace string, extraEnv map[string]string, stderrPath string) (string, string, error) {
-	return runClaudePrintTurn(sessionID, prompt, workspace, extraEnv, stderrPath)
-}
-
-func runDeclawClaudeChat(prompt, workspace, jobName string, extraEnv map[string]string, agentColor string) error {
-	return runDeclawProviderChat(prompt, workspace, jobName, extraEnv, claudeSheepChatRunner{}, agentColor)
 }
 
 func runClaudeDirect(prompt, workspace, jobName string, extraEnv map[string]string) error {
@@ -3518,10 +3241,6 @@ func claudePrintCommand(prompt string) (string, []string) {
 func claudeCommandForUI(prompt, workspace, ui string) (string, []string) {
 	_ = workspace
 	switch effectiveClaudeUI(ui) {
-	case "declaw":
-		args := append([]string{"-p"}, claudePermissionArgs()...)
-		args = append(args, "--output-format", "stream-json", prompt)
-		return "claude", args
 	case "print":
 		return claudePrintCommand(prompt)
 	default:
