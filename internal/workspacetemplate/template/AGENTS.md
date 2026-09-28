@@ -74,11 +74,11 @@ sheep list
 sheep create <name> --into <parent-dir>
 sheep track <name> --path <existing-dir>
 sheep path <name>
-sheep checkout <name>
-sheep settings provider codex
-sheep settings provider claude
+sheep checkout project [<name> [continue|change-harness <harness>]]
+sheep checkout chat [<id> [continue|change-harness <harness>]]
+sheep settings harness [pi|hermes|codex|claude|opencode|antigravity]
 sheep settings terminal [terminal|ghostty]
-sheep project settings <name> provider [codex|claude|inherit]
+sheep project-settings <name> harness [pi|hermes|codex|claude|inherit]
 sheep ai-agent "<task>"
 sheep schedule list
 sheep schedule create <job> --provider [codex|claude|default] --project <name> --ui <mode> --daily HH:MM --prompt "<task>"
@@ -86,7 +86,7 @@ sheep schedule codex <job> --project <name> --daily HH:MM --prompt "<task>"
 sheep schedule claude <job> --project <name> --daily HH:MM --prompt "<task>"
 ```
 
-Use `sheep schedule codex ...` or `sheep schedule claude ...` when the user wants future agent work to run by itself. Use `sheep schedule create ... --provider default` when the provider should follow the tracked project's override first and fall back to `sheep settings provider`. Use `sheep checkout <project>` when the user wants to chat in an existing tracked project context now; it follows the tracked project's provider override first and otherwise uses `sheep settings provider`.
+Use `sheep schedule codex ...` or `sheep schedule claude ...` when the user wants future agent work to run by itself. Use `sheep schedule create ... --provider default` when the provider should follow the tracked project's override first and fall back to `sheep settings harness`. Use `sheep checkout project <name>` when the user wants to chat in an existing tracked project context now; it follows the tracked project's harness override first and otherwise uses `sheep settings harness`. Use `sheep checkout chat` to resume a specific past conversation instead of opening a project.
 
 ## Handoff After Bootstrap
 

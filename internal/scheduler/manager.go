@@ -1576,7 +1576,20 @@ func normalizeCodexUI(value string) string {
 	if strings.TrimSpace(value) == "" {
 		return settings.DefaultCodexUI
 	}
-	return strings.ToLower(strings.TrimSpace(value))
+	return normalizeUIName(strings.ToLower(strings.TrimSpace(value)))
+}
+
+// normalizeUIName maps the tool's own chat UI to its stored name.
+//
+// The value is persisted in job definitions as "declaw", so the rename to
+// sheep cannot change it without invalidating every scheduled job already on
+// disk. Accept "sheep" as an alias so current docs and new jobs can use the
+// new name while old jobs keep working.
+func normalizeUIName(value string) string {
+	if value == "sheep" {
+		return "declaw"
+	}
+	return value
 }
 
 func effectiveCodexUI(value string) string {
@@ -1590,9 +1603,9 @@ func validateCodexUI(value string) error {
 	default:
 		switch normalizeCodexUI(value) {
 		case "claude", "print":
-			return fmt.Errorf("invalid --ui %q for Codex schedules; %q belongs to `sheep schedule claude`. Valid Codex values: app-server, declaw, codex. See `sheep schedule codex -h`", value, normalizeCodexUI(value))
+			return fmt.Errorf("invalid --ui %q for Codex schedules; %q belongs to `sheep schedule claude`. Valid Codex values: app-server, sheep, codex. See `sheep schedule codex -h`", value, normalizeCodexUI(value))
 		default:
-			return fmt.Errorf("invalid --ui %q for Codex schedules; valid values: app-server, declaw, codex. See `sheep schedule codex -h`", value)
+			return fmt.Errorf("invalid --ui %q for Codex schedules; valid values: app-server, sheep, codex. See `sheep schedule codex -h`", value)
 		}
 	}
 }
@@ -1601,7 +1614,7 @@ func normalizeClaudeUI(value string) string {
 	if strings.TrimSpace(value) == "" {
 		return settings.DefaultClaudeUI
 	}
-	return strings.ToLower(strings.TrimSpace(value))
+	return normalizeUIName(strings.ToLower(strings.TrimSpace(value)))
 }
 
 func effectiveClaudeUI(value string) string {
@@ -1660,9 +1673,9 @@ func validateClaudeUI(value string) error {
 	default:
 		switch normalizeClaudeUI(value) {
 		case "app-server", "codex":
-			return fmt.Errorf("invalid --ui %q for Claude schedules; %q belongs to `sheep schedule codex`. Valid Claude values: claude, declaw, print. See `sheep schedule claude -h`", value, normalizeClaudeUI(value))
+			return fmt.Errorf("invalid --ui %q for Claude schedules; %q belongs to `sheep schedule codex`. Valid Claude values: claude, sheep, print. See `sheep schedule claude -h`", value, normalizeClaudeUI(value))
 		default:
-			return fmt.Errorf("invalid --ui %q for Claude schedules; valid values: claude, declaw, print. See `sheep schedule claude -h`", value)
+			return fmt.Errorf("invalid --ui %q for Claude schedules; valid values: claude, sheep, print. See `sheep schedule claude -h`", value)
 		}
 	}
 }
@@ -1693,7 +1706,7 @@ func validateAgentColorFlag(ui, color string) error {
 		return nil
 	}
 	if strings.ToLower(strings.TrimSpace(ui)) != "declaw" {
-		return errors.New("--agent-color only applies to --ui declaw")
+		return errors.New("--agent-color only applies to --ui sheep")
 	}
 	return validateDeclawAgentColor(color)
 }
@@ -1702,7 +1715,7 @@ func declawColorsHelp() string {
 	lines := []string{
 		"sheep schedule colors",
 		"",
-		"Available agent colors for `--ui declaw`:",
+		"Available agent colors for `--ui sheep`:",
 	}
 	for _, option := range sheepAgentColors {
 		label := option.Name

@@ -95,7 +95,7 @@ func TestValidateAgentColorFlagRequiresDeclawUI(t *testing.T) {
 	if err == nil {
 		t.Fatal("validateAgentColorFlag returned nil, want error")
 	}
-	if got := err.Error(); got != "--agent-color only applies to --ui declaw" {
+	if got := err.Error(); got != "--agent-color only applies to --ui sheep" {
 		t.Fatalf("validateAgentColorFlag error = %q", got)
 	}
 }
@@ -165,7 +165,7 @@ func TestClaudeUIValidationIncludesDeclaw(t *testing.T) {
 	}
 	if err := validateClaudeUI("app-server"); err == nil {
 		t.Fatal("validateClaudeUI(\"app-server\") returned nil, want error")
-	} else if got := err.Error(); got != `invalid --ui "app-server" for Claude schedules; "app-server" belongs to `+"`sheep schedule codex`"+`. Valid Claude values: claude, declaw, print. See `+"`sheep schedule claude -h`" {
+	} else if got := err.Error(); got != `invalid --ui "app-server" for Claude schedules; "app-server" belongs to `+"`sheep schedule codex`"+`. Valid Claude values: claude, sheep, print. See `+"`sheep schedule claude -h`" {
 		t.Fatalf("validateClaudeUI error = %q", got)
 	}
 }
@@ -175,7 +175,7 @@ func TestCodexUIValidationErrorHint(t *testing.T) {
 	if err == nil {
 		t.Fatal("validateCodexUI(\"claude\") returned nil, want error")
 	}
-	want := `invalid --ui "claude" for Codex schedules; "claude" belongs to ` + "`sheep schedule claude`" + `. Valid Codex values: app-server, declaw, codex. See ` + "`sheep schedule codex -h`"
+	want := `invalid --ui "claude" for Codex schedules; "claude" belongs to ` + "`sheep schedule claude`" + `. Valid Codex values: app-server, sheep, codex. See ` + "`sheep schedule codex -h`"
 	if err.Error() != want {
 		t.Fatalf("validateCodexUI error = %q, want %q", err.Error(), want)
 	}
