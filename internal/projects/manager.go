@@ -908,6 +908,16 @@ func (m *Manager) loadRegistry() (Registry, error) {
 		}
 		registry.Projects[key] = project
 	}
+	// Drop auto-discovered entries pointing at Codex scratch directories.
+	// These were registered before the discovery guard existed, and show up as
+	// UUID-named "projects" that were never real project directories. Only
+	// discovered entries are removed, so anything the user tracked by hand
+	// stays regardless of where it lives.
+	for key, project := range registry.Projects {
+		if isStaleGeneratedProject(project) {
+			delete(registry.Projects, key)
+		}
+	}
 	return registry, nil
 }
 

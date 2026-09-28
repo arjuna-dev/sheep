@@ -23,6 +23,8 @@ import (
 // would replay, which is exactly what we want to forward to another harness.
 type codexReader struct {
 	roots []string
+	// titles resolves real thread names from Codex's session index.
+	titles codexTitleIndex
 }
 
 func newCodexReader() Reader {
@@ -115,7 +117,16 @@ func (r *codexReader) summarize(path string) (Conversation, bool) {
 		conversation.UpdatedAt = stamp
 	}
 
-	// Scan a bounded prefix for the first user turn (the title).
+	// Prefer the real thread name Codex records in its session index. When it
+	// is present there is no need to scan the body for a title at all, which
+	// is both more accurate and faster than deriving one from the first turn.
+	indexedTitle, hasIndexedTitle := r.titles.lookup(id)
+	if hasIndexedTitle {
+		conversation.Title = CleanTitle(indexedTitle)
+	}
+
+	// Scan a bounded prefix for the first user turn, used as the title when
+	// the index has no entry (older rollouts, subagent spawns).
 	//
 	// Listing must stay fast: a heavy Codex history is gigabytes across
 	// hundreds of rollouts, and reading every line made the launcher take
@@ -124,6 +135,11 @@ func (r *codexReader) summarize(path string) (Conversation, bool) {
 	// list preview is approximate.
 	scanned := 0
 	for scanner.Scan() {
+		if hasIndexedTitle {
+			// The title is already known; the body is only worth scanning for
+			// the compaction flag, which the raw probe below handles faster.
+			break
+		}
 		line := scanner.Bytes()
 		scanned += len(line) + 1
 		if bytes.Contains(line, []byte(`"type"`)) {
@@ -142,9 +158,10 @@ func (r *codexReader) summarize(path string) (Conversation, bool) {
 		}
 	}
 	// Compaction is recorded wherever it happened, which for a long session is
-	// the middle of a multi-megabyte file. Probing bounded windows keeps the
-	// flag accurate without reading everything; a miss only costs the list
-	// badge, since Load() reads the full file and handles compaction properly.
+	// the middle of a multi-megabyte file. A raw scan that stops at the first
+	// marker keeps the flag accurate without parsing every line; a miss only
+	// costs the list badge, since Load() reads the full file and handles
+	// compaction properly.
 	if !conversation.Compacted && codexFileHasCompaction(file) {
 		conversation.Compacted = true
 	}
