@@ -27,11 +27,9 @@ import (
 )
 
 const (
-	labelPrefix = "com.sheep"
-	// legacyLabelPrefix matches jobs installed before the rename to sheep.
-	legacyLabelPrefix = "com.declaw"
-	promptEnvKey      = "SHEEP_SCHEDULE_PROMPT"
-	launchctlPath     = "/bin/launchctl"
+	labelPrefix   = "com.sheep"
+	promptEnvKey  = "SHEEP_SCHEDULE_PROMPT"
+	launchctlPath = "/bin/launchctl"
 )
 
 const scheduledCodexPromptIntro = "You are running as a scheduled Codex job."
@@ -77,7 +75,7 @@ func codexExecArgs(mode string) []string {
 	return codexReasoningArgs(mode)
 }
 
-var declawSpinnerFrames = []string{"|", "/", "-", "\\"}
+var sheepSpinnerFrames = []string{"|", "/", "-", "\\"}
 
 const sheepChatHistoryLimit = 3
 
@@ -449,7 +447,7 @@ func (m *Manager) runRecurringManual(job JobRecord) error {
 	}, "\n")), 0o644); err != nil {
 		return err
 	}
-	exitCode := m.runRuntimeCommand(job.Type, job.Name, prompt, job.Workspace, job.UI, m.runtimeEnvForJob(job, "manual", runDir, job.Config.ScheduledTime), job.AgentColor)
+	exitCode := m.runRuntimeCommand(job.Type, job.Name, prompt, job.Workspace, job.UI, m.runtimeEnvForJob(job, "manual", runDir, job.Config.ScheduledTime))
 	finishedAt := time.Now().In(time.Local)
 	return appendLines(runMD,
 		fmt.Sprintf("- Exit code: %d", exitCode),
@@ -637,7 +635,6 @@ func (m *Manager) scheduleCodex(args []string) (string, error) {
 	stdout := fs.String("stdout", "", "stdout")
 	stderr := fs.String("stderr", "", "stderr")
 	ui := fs.String("ui", "codex", "compatibility mode for an existing Codex schedule")
-	agentColor := fs.String("agent-color", "", "legacy compatibility option")
 	noRecurringFallback := fs.Bool("no-recurring-fallback", false, "disable fallback")
 	weekday := stringListFlag{}
 	env := stringListFlag{}
@@ -655,9 +652,6 @@ func (m *Manager) scheduleCodex(args []string) (string, error) {
 		return "", errors.New("--prompt is required")
 	}
 	if err := validateCodexUI(*ui); err != nil {
-		return "", err
-	}
-	if err := validateAgentColorFlag(*ui, *agentColor); err != nil {
 		return "", err
 	}
 
@@ -735,7 +729,6 @@ func (m *Manager) scheduleClaude(args []string) (string, error) {
 	stdout := fs.String("stdout", "", "stdout")
 	stderr := fs.String("stderr", "", "stderr")
 	ui := fs.String("ui", "claude", "compatibility mode for an existing Claude schedule")
-	agentColor := fs.String("agent-color", "", "legacy compatibility option")
 	noRecurringFallback := fs.Bool("no-recurring-fallback", false, "disable fallback")
 	weekday := stringListFlag{}
 	env := stringListFlag{}
@@ -753,9 +746,6 @@ func (m *Manager) scheduleClaude(args []string) (string, error) {
 		return "", errors.New("--prompt is required")
 	}
 	if err := validateClaudeUI(*ui); err != nil {
-		return "", err
-	}
-	if err := validateAgentColorFlag(*ui, *agentColor); err != nil {
 		return "", err
 	}
 
@@ -1035,8 +1025,6 @@ func (m *Manager) edit(args []string) (string, error) {
 	workspace := fs.String("workspace", "", "workspace")
 	noWorkspace := fs.Bool("no-workspace", false, "unsupported; recurring Codex schedules require --project")
 	ui := fs.String("ui", "", "scheduled UI")
-	agentColor := fs.String("agent-color", "", "legacy compatibility option")
-	clearAgentColor := fs.Bool("clear-agent-color", false, "clear any stored agent color")
 	daily := fs.String("daily", "", "daily")
 	timeValue := fs.String("time", "", "time")
 	weekdays := fs.String("weekdays", "", "weekdays")
@@ -1136,14 +1124,6 @@ func (m *Manager) edit(args []string) (string, error) {
 		} else if providerChanged {
 			record.UI = normalizeCodexUI("")
 		}
-		if *agentColor != "" {
-			if err := validateAgentColorFlag(record.UI, *agentColor); err != nil {
-				return "", err
-			}
-			record.AgentColor = ""
-		} else if *clearAgentColor {
-			record.AgentColor = ""
-		}
 		resolvedWorkspace := record.Workspace
 		workspaceBootstrap := record.WorkspaceBootstrap
 		if *projectName != "" || *workspace != "" || *noWorkspace {
@@ -1171,14 +1151,6 @@ func (m *Manager) edit(args []string) (string, error) {
 		} else if providerChanged {
 			record.UI = normalizeClaudeUI("")
 		}
-		if *agentColor != "" {
-			if err := validateAgentColorFlag(record.UI, *agentColor); err != nil {
-				return "", err
-			}
-			record.AgentColor = ""
-		} else if *clearAgentColor {
-			record.AgentColor = ""
-		}
 		resolvedWorkspace := record.Workspace
 		workspaceBootstrap := record.WorkspaceBootstrap
 		if *projectName != "" || *workspace != "" || *noWorkspace {
@@ -1200,12 +1172,6 @@ func (m *Manager) edit(args []string) (string, error) {
 	case "pi", "hermes":
 		if strings.TrimSpace(*ui) != "" && strings.ToLower(strings.TrimSpace(*ui)) != "native" {
 			return "", fmt.Errorf("%s schedules use the native harness command; --ui must be native", nextProvider)
-		}
-		if *agentColor != "" {
-			return "", errors.New("--agent-color is not supported for native harness schedules")
-		}
-		if *clearAgentColor {
-			record.AgentColor = ""
 		}
 		record.UI = "native"
 		resolvedWorkspace := record.Workspace
@@ -1408,7 +1374,7 @@ Usage:
   sheep schedule codex <job> --prompt <text> [--project <name> | --workspace <dir>] --at "YYYY-MM-DD HH:MM"
 
 Choose the target:
-  --project <name>      Use a declaw-tracked project from sheep list.
+  --project <name>      Use a sheep-tracked project from sheep list.
   --workspace <dir>     Use an existing directory directly. Allowed only for one-off jobs.
   omitted               Allowed only for one-off jobs; uses ~/Library/Application Support/sheep/support/workspaces/one-off.
 
@@ -1451,7 +1417,7 @@ Usage:
   sheep schedule claude <job> --prompt <text> [--project <name> | --workspace <dir>] --at "YYYY-MM-DD HH:MM"
 
 Choose the target:
-  --project <name>      Use a declaw-tracked project from sheep list.
+  --project <name>      Use a sheep-tracked project from sheep list.
   --workspace <dir>     Use an existing directory directly. Allowed only for one-off jobs.
   omitted               Allowed only for one-off jobs; uses ~/Library/Application Support/sheep/support/workspaces/one-off.
 
@@ -1557,22 +1523,7 @@ func normalizeCodexUI(value string) string {
 	if strings.TrimSpace(value) == "" {
 		return settings.DefaultCodexUI
 	}
-	return retireDeclawUI(strings.ToLower(strings.TrimSpace(value)), settings.DefaultCodexUI)
-}
-
-// retireDeclawUI maps the removed built-in chat UI onto a supported value.
-//
-// The selector was persisted in job definitions and settings as "declaw", so
-// those values are still on disk even though the UI itself is gone. Folding
-// them into the harness default keeps existing jobs runnable instead of
-// letting a stale value reach a switch that no longer handles it.
-func retireDeclawUI(value, fallback string) string {
-	switch value {
-	case "declaw", "sheep":
-		return fallback
-	default:
-		return value
-	}
+	return strings.ToLower(strings.TrimSpace(value))
 }
 
 func effectiveCodexUI(value string) string {
@@ -1597,7 +1548,7 @@ func normalizeClaudeUI(value string) string {
 	if strings.TrimSpace(value) == "" {
 		return settings.DefaultClaudeUI
 	}
-	return retireDeclawUI(strings.ToLower(strings.TrimSpace(value)), settings.DefaultClaudeUI)
+	return strings.ToLower(strings.TrimSpace(value))
 }
 
 func effectiveClaudeUI(value string) string {
@@ -1661,18 +1612,6 @@ func validateClaudeUI(value string) error {
 			return fmt.Errorf("invalid --ui %q for Claude schedules; valid values: claude, print. See `sheep schedule claude -h`", value)
 		}
 	}
-}
-
-// validateAgentColorFlag rejects --agent-color, which only ever styled the
-// built-in chat UI that has since been removed. The flag is still parsed so
-// stored job definitions and existing scripts do not fail to load, but asking
-// for a color now reports plainly that there is nothing to color.
-func validateAgentColorFlag(ui, color string) error {
-	_ = ui
-	if strings.TrimSpace(color) == "" {
-		return nil
-	}
-	return errors.New("--agent-color is no longer supported: the built-in chat UI it styled has been removed")
 }
 
 func validateWorkspaceDir(path string) error {
@@ -1807,9 +1746,6 @@ func (m *Manager) jobPayloadArgs(record JobRecord) []string {
 		}
 		args = append(args, "--ui", "native")
 	}
-	if record.AgentColor != "" {
-		args = append(args, "--agent-color", record.AgentColor)
-	}
 	return args
 }
 
@@ -1827,7 +1763,6 @@ func (m *Manager) runRecurringInternal(args []string) error {
 	promptFile := fs.String("prompt-file", "", "prompt file")
 	workspace := fs.String("workspace", "", "workspace")
 	ui := fs.String("ui", "", "ui")
-	agentColor := fs.String("agent-color", "", "agent color")
 	weekday := stringListFlag{}
 	fs.Var(&weekday, "weekday", "weekday")
 	if err := fs.Parse(cliargs.ReorderForFlagSet(args, internalRecurringValueFlags())); err != nil {
@@ -1924,7 +1859,7 @@ func (m *Manager) runRecurringInternal(args []string) error {
 		return err
 	}
 
-	exitCode := m.runRuntimeCommand(*jobType, *jobName, *prompt, *workspace, *ui, runtimeEnv(*jobName, *triggerKind, runDir, *scheduledTime), *agentColor)
+	exitCode := m.runRuntimeCommand(*jobType, *jobName, *prompt, *workspace, *ui, runtimeEnv(*jobName, *triggerKind, runDir, *scheduledTime))
 	finishedAt := time.Now().In(time.Local)
 	return appendLines(runMD,
 		fmt.Sprintf("- Exit code: %d", exitCode),
@@ -1944,7 +1879,6 @@ func (m *Manager) runOnceInternal(args []string) error {
 	promptFile := fs.String("prompt-file", "", "prompt file")
 	workspace := fs.String("workspace", "", "workspace")
 	ui := fs.String("ui", "", "ui")
-	agentColor := fs.String("agent-color", "", "agent color")
 	if err := fs.Parse(cliargs.ReorderForFlagSet(args, internalOnceValueFlags())); err != nil {
 		return err
 	}
@@ -1999,7 +1933,7 @@ func (m *Manager) runOnceInternal(args []string) error {
 	if *jobType == "codex" && m.isDefaultOnceWorkspace(*workspace) {
 		env["SHEEP_CODEX_STATELESS"] = "1"
 	}
-	exitCode := m.runRuntimeCommand(*jobType, *jobName, *prompt, *workspace, *ui, env, *agentColor)
+	exitCode := m.runRuntimeCommand(*jobType, *jobName, *prompt, *workspace, *ui, env)
 	finishedAt := time.Now().In(time.Local)
 	if err := appendLines(runMD,
 		fmt.Sprintf("- Exit code: %d", exitCode),
@@ -2055,14 +1989,12 @@ func (m *Manager) runCodexInternal(args []string) error {
 	workspace := fs.String("workspace", "", "workspace")
 	jobName := fs.String("job-name", "", "job")
 	ui := fs.String("ui", "app-server", "ui")
-	agentColor := fs.String("agent-color", "", "agent color")
 	deletePromptFile := fs.Bool("delete-prompt-file", false, "delete prompt file")
 	if err := fs.Parse(cliargs.ReorderForFlagSet(args, map[string]bool{
 		"prompt-file": true,
 		"workspace":   true,
 		"job-name":    true,
 		"ui":          true,
-		"agent-color": true,
 	})); err != nil {
 		return err
 	}
@@ -2082,10 +2014,10 @@ func (m *Manager) runCodexInternal(args []string) error {
 	if err != nil {
 		return err
 	}
-	return runCodexWithUI(string(promptBytes), *workspace, *jobName, *ui, map[string]string{}, *agentColor, codexReasoningMode)
+	return runCodexWithUI(string(promptBytes), *workspace, *jobName, *ui, map[string]string{}, codexReasoningMode)
 }
 
-func (m *Manager) RunInteractiveSession(provider, workspace, jobName, prompt, ui, agentColor, codexReasoningMode string) error {
+func (m *Manager) RunInteractiveSession(provider, workspace, jobName, prompt, ui, codexReasoningMode string) error {
 	switch normalizeProvider(provider) {
 	case "pi", "hermes":
 		program, args, err := activity.CommandForHarness(activity.Harness(normalizeProvider(provider)), prompt)
@@ -2119,7 +2051,7 @@ func (m *Manager) RunInteractiveSession(provider, workspace, jobName, prompt, ui
 			}
 			return runCodexDirect(prompt, workspace, jobName, map[string]string{}, codexReasoningMode)
 		case "app-server":
-			return runCodexWithUI(prompt, workspace, jobName, ui, map[string]string{}, agentColor, codexReasoningMode)
+			return runCodexWithUI(prompt, workspace, jobName, ui, map[string]string{}, codexReasoningMode)
 		default:
 			return fmt.Errorf("unknown Codex UI %q", ui)
 		}
@@ -2140,7 +2072,7 @@ func (m *Manager) RunInteractiveSession(provider, workspace, jobName, prompt, ui
 			}
 			return runClaudeDirect(prompt, workspace, jobName, map[string]string{})
 		case "print":
-			return runClaudeWithUI(prompt, workspace, jobName, ui, map[string]string{}, agentColor)
+			return runClaudeWithUI(prompt, workspace, jobName, ui, map[string]string{})
 		default:
 			return fmt.Errorf("unknown Claude UI %q", ui)
 		}
@@ -2157,14 +2089,12 @@ func (m *Manager) runClaudeInternal(args []string) error {
 	workspace := fs.String("workspace", "", "workspace")
 	jobName := fs.String("job-name", "", "job")
 	ui := fs.String("ui", "claude", "ui")
-	agentColor := fs.String("agent-color", "", "agent color")
 	deletePromptFile := fs.Bool("delete-prompt-file", false, "delete prompt file")
 	if err := fs.Parse(cliargs.ReorderForFlagSet(args, map[string]bool{
 		"prompt-file": true,
 		"workspace":   true,
 		"job-name":    true,
 		"ui":          true,
-		"agent-color": true,
 	})); err != nil {
 		return err
 	}
@@ -2180,10 +2110,10 @@ func (m *Manager) runClaudeInternal(args []string) error {
 		_ = os.Remove(*promptFile)
 	}
 
-	return runClaudeWithUI(string(promptBytes), *workspace, *jobName, *ui, map[string]string{}, *agentColor)
+	return runClaudeWithUI(string(promptBytes), *workspace, *jobName, *ui, map[string]string{})
 }
 
-func (m *Manager) runRuntimeCommand(jobType, jobName, prompt, workspace, ui string, env map[string]string, agentColor string) int {
+func (m *Manager) runRuntimeCommand(jobType, jobName, prompt, workspace, ui string, env map[string]string) int {
 	if m.projects != nil && strings.TrimSpace(workspace) != "" {
 		_ = m.projects.RecordActivityAtPath(workspace, jobType, time.Now().UTC(), "sheep schedule")
 	}
@@ -2195,13 +2125,13 @@ func (m *Manager) runRuntimeCommand(jobType, jobName, prompt, workspace, ui stri
 	}
 	switch jobType {
 	case "codex":
-		if err := m.launchCodex(prompt, workspace, jobName, ui, env, agentColor); err != nil {
+		if err := m.launchCodex(prompt, workspace, jobName, ui, env); err != nil {
 			fmt.Fprintf(os.Stderr, "codex run failed: %s\n", err)
 			return 1
 		}
 		return 0
 	case "claude":
-		if err := m.launchClaude(prompt, workspace, jobName, ui, env, agentColor); err != nil {
+		if err := m.launchClaude(prompt, workspace, jobName, ui, env); err != nil {
 			fmt.Fprintf(os.Stderr, "claude run failed: %s\n", err)
 			return 1
 		}
@@ -2394,7 +2324,7 @@ func (m *Manager) codexTerminalScript(promptPath, workspace, jobName string, ext
 	return b.String()
 }
 
-func runCodexWithUI(prompt, workspace, jobName, ui string, extraEnv map[string]string, agentColor string, codexReasoningMode string) error {
+func runCodexWithUI(prompt, workspace, jobName, ui string, extraEnv map[string]string, codexReasoningMode string) error {
 	switch effectiveCodexUI(ui) {
 	case "codex":
 		return runCodexDirect(prompt, workspace, jobName, extraEnv, codexReasoningMode)
@@ -2494,7 +2424,7 @@ func runCodexExecTurn(threadID, prompt, workspace string, extraEnv map[string]st
 	showSpinner := stdoutIsTerminal()
 	done := make(chan struct{})
 	if showSpinner {
-		go runDeclawSpinner(done)
+		go runSheepSpinner(done)
 	}
 	scanner := bufio.NewScanner(stdout)
 	scanner.Buffer(make([]byte, 0, 64*1024), 10*1024*1024)
@@ -2517,7 +2447,7 @@ func runCodexExecTurn(threadID, prompt, workspace string, extraEnv map[string]st
 	}
 	if showSpinner {
 		close(done)
-		clearDeclawSpinner()
+		clearSheepSpinner()
 	}
 	if err := scanner.Err(); err != nil {
 		_ = cmd.Wait()
@@ -2526,7 +2456,7 @@ func runCodexExecTurn(threadID, prompt, workspace string, extraEnv map[string]st
 	if err := cmd.Wait(); err != nil {
 		return seenThreadID, "", err
 	}
-	displayMessage := selectDeclawDisplayMessage(messages)
+	displayMessage := selectSheepDisplayMessage(messages)
 	return seenThreadID, displayMessage, nil
 }
 
@@ -2539,9 +2469,9 @@ func startSheepChatTranscript(workspace, jobName, prompt string) (string, error)
 		return "", err
 	}
 	now := time.Now().In(time.Local)
-	name := now.Format("2006-01-02T15-04-05") + "-declaw-chat.md"
+	name := now.Format("2006-01-02T15-04-05") + "-sheep-chat.md"
 	path := filepath.Join(sessionsDir, name)
-	title := "# Declaw Chat " + now.Format("2006-01-02 15:04:05 MST")
+	title := "# Sheep Chat " + now.Format("2006-01-02 15:04:05 MST")
 	parts := []string{title, ""}
 	if strings.TrimSpace(jobName) != "" {
 		parts = append(parts, fmt.Sprintf("- Job: `%s`", jobName))
@@ -2564,7 +2494,7 @@ func printRecentSheepChatHistory(workspace, agentName string, limit int) {
 	if strings.TrimSpace(workspace) == "" || limit <= 0 {
 		return
 	}
-	files, err := filepath.Glob(filepath.Join(workspace, "SESSIONS", "*-declaw-chat.md"))
+	files, err := filepath.Glob(filepath.Join(workspace, "SESSIONS", "*-sheep-chat.md"))
 	if err != nil || len(files) == 0 {
 		return
 	}
@@ -2651,7 +2581,7 @@ func redrawUserInput(message string) {
 
 func sheepAgentName(workspace string) string {
 	if strings.TrimSpace(workspace) == "" {
-		return "Declaw"
+		return "Sheep"
 	}
 	data, err := os.ReadFile(filepath.Join(workspace, "AGENTS.md"))
 	if err == nil {
@@ -2668,7 +2598,7 @@ func sheepAgentName(workspace string) string {
 	}
 	data, err = os.ReadFile(filepath.Join(workspace, "WORKSPACE", "IDENTITY.md"))
 	if err != nil {
-		return "Declaw"
+		return "Sheep"
 	}
 	for _, line := range strings.Split(string(data), "\n") {
 		trimmed := strings.TrimSpace(line)
@@ -2680,7 +2610,7 @@ func sheepAgentName(workspace string) string {
 			return name
 		}
 	}
-	return "Declaw"
+	return "Sheep"
 }
 
 const (
@@ -2698,7 +2628,7 @@ func colorize(value, color string) string {
 	return color + value + ansiReset
 }
 
-func runDeclawSpinner(done <-chan struct{}) {
+func runSheepSpinner(done <-chan struct{}) {
 	ticker := time.NewTicker(120 * time.Millisecond)
 	defer ticker.Stop()
 	idx := 0
@@ -2707,13 +2637,13 @@ func runDeclawSpinner(done <-chan struct{}) {
 		case <-done:
 			return
 		case <-ticker.C:
-			fmt.Fprintf(os.Stdout, "\r%s working...", declawSpinnerFrames[idx%len(declawSpinnerFrames)])
+			fmt.Fprintf(os.Stdout, "\r%s working...", sheepSpinnerFrames[idx%len(sheepSpinnerFrames)])
 			idx++
 		}
 	}
 }
 
-func clearDeclawSpinner() {
+func clearSheepSpinner() {
 	fmt.Fprint(os.Stdout, "\r              \r")
 }
 
@@ -2725,13 +2655,13 @@ func stdoutIsTerminal() bool {
 	return info.Mode()&os.ModeCharDevice != 0
 }
 
-func selectDeclawDisplayMessage(messages []string) string {
+func selectSheepDisplayMessage(messages []string) string {
 	for idx := len(messages) - 1; idx >= 0; idx-- {
 		message := strings.TrimSpace(messages[idx])
 		if message == "" {
 			continue
 		}
-		if looksLikeDeclawProcessNarration(message) && idx > 0 {
+		if looksLikeSheepProcessNarration(message) && idx > 0 {
 			continue
 		}
 		return message
@@ -2739,7 +2669,7 @@ func selectDeclawDisplayMessage(messages []string) string {
 	return ""
 }
 
-func looksLikeDeclawProcessNarration(message string) bool {
+func looksLikeSheepProcessNarration(message string) bool {
 	lowered := strings.ToLower(strings.TrimSpace(message))
 	prefixes := []string{
 		"i'll ",
@@ -2760,7 +2690,7 @@ func looksLikeDeclawProcessNarration(message string) bool {
 	return strings.Contains(lowered, "session log") && strings.Contains(lowered, "workspace")
 }
 
-func (m *Manager) launchCodex(prompt, workspace, jobName, ui string, extraEnv map[string]string, agentColor string) error {
+func (m *Manager) launchCodex(prompt, workspace, jobName, ui string, extraEnv map[string]string) error {
 	switch effectiveCodexUI(ui) {
 	case "codex":
 		return m.launchCodexInteractive(prompt, workspace, jobName, extraEnv)
@@ -2772,14 +2702,14 @@ func (m *Manager) launchCodex(prompt, workspace, jobName, ui string, extraEnv ma
 }
 
 func (m *Manager) launchAppServerCodexChat(prompt, workspace, jobName string, extraEnv map[string]string) error {
-	return m.launchCodexChatTerminal(prompt, workspace, jobName, "app-server", extraEnv, "")
+	return m.launchCodexChatTerminal(prompt, workspace, jobName, "app-server", extraEnv)
 }
 
-func (m *Manager) launchCodexChatTerminal(prompt, workspace, jobName, ui string, extraEnv map[string]string, agentColor string) error {
-	return m.launchAgentChatTerminal("codex", effectiveCodexUI(ui), prompt, workspace, jobName, extraEnv, agentColor)
+func (m *Manager) launchCodexChatTerminal(prompt, workspace, jobName, ui string, extraEnv map[string]string) error {
+	return m.launchAgentChatTerminal("codex", effectiveCodexUI(ui), prompt, workspace, jobName, extraEnv)
 }
 
-func (m *Manager) launchAgentChatTerminal(provider, ui, prompt, workspace, jobName string, extraEnv map[string]string, agentColor string) error {
+func (m *Manager) launchAgentChatTerminal(provider, ui, prompt, workspace, jobName string, extraEnv map[string]string) error {
 	runDir := extraEnv["SHEEP_RUN_DIR"]
 	if strings.TrimSpace(runDir) == "" {
 		var err error
@@ -2798,7 +2728,7 @@ func (m *Manager) launchAgentChatTerminal(provider, ui, prompt, workspace, jobNa
 	}
 
 	scriptPath := filepath.Join(runDir, "run-"+provider+"-"+ui+"-chat.command")
-	script := m.sheepChatTerminalScript(provider, promptPath, workspace, jobName, ui, extraEnv, agentColor)
+	script := m.sheepChatTerminalScript(provider, promptPath, workspace, jobName, ui, extraEnv)
 	if err := os.WriteFile(scriptPath, []byte(script), 0o700); err != nil {
 		return err
 	}
@@ -2821,7 +2751,7 @@ func (m *Manager) launchAgentChatTerminal(provider, ui, prompt, workspace, jobNa
 	return cmd.Run()
 }
 
-func (m *Manager) sheepChatTerminalScript(provider, promptPath, workspace, jobName, ui string, extraEnv map[string]string, agentColor string) string {
+func (m *Manager) sheepChatTerminalScript(provider, promptPath, workspace, jobName, ui string, extraEnv map[string]string) string {
 	var b strings.Builder
 	b.WriteString("#!/bin/zsh\n")
 	b.WriteString("set -e\n")
@@ -2853,10 +2783,6 @@ func (m *Manager) sheepChatTerminalScript(provider, promptPath, workspace, jobNa
 	}
 	b.WriteString(" --ui ")
 	b.WriteString(shellQuote(effectiveCodexUI(ui)))
-	if strings.TrimSpace(agentColor) != "" {
-		b.WriteString(" --agent-color ")
-		b.WriteString(shellQuote(agentColor))
-	}
 	b.WriteString("\n")
 	return b.String()
 }
@@ -2899,7 +2825,7 @@ func codexCommandForUI(prompt, workspace, ui string) (string, []string) {
 	return codexCommand(prompt, workspace)
 }
 
-func (m *Manager) launchClaude(prompt, workspace, jobName, ui string, extraEnv map[string]string, agentColor string) error {
+func (m *Manager) launchClaude(prompt, workspace, jobName, ui string, extraEnv map[string]string) error {
 	switch effectiveClaudeUI(ui) {
 	case "claude":
 		return m.launchClaudeInteractive(prompt, workspace, jobName, extraEnv)
@@ -2992,7 +2918,7 @@ func (m *Manager) claudeTerminalScript(promptPath, workspace, jobName string, ex
 	return b.String()
 }
 
-func runClaudeWithUI(prompt, workspace, jobName, ui string, extraEnv map[string]string, agentColor string) error {
+func runClaudeWithUI(prompt, workspace, jobName, ui string, extraEnv map[string]string) error {
 	switch effectiveClaudeUI(ui) {
 	case "claude":
 		return runClaudeDirect(prompt, workspace, jobName, extraEnv)
@@ -3051,12 +2977,12 @@ func runClaudePrint(prompt, workspace, jobName string, extraEnv map[string]strin
 		fmt.Printf("Workspace: %s\n\n", workspace)
 	}
 
-	stderrPath := filepath.Join(os.TempDir(), "declaw-claude-print.err.log")
+	stderrPath := filepath.Join(os.TempDir(), "sheep-claude-print.err.log")
 	if runDir := envValue(extraEnv, "SHEEP_RUN_DIR"); strings.TrimSpace(runDir) != "" {
 		stderrPath = filepath.Join(runDir, "claude-print.err.log")
 	}
 
-	transcriptPath, err := startDeclawPrintTranscript(workspace, jobName, prompt)
+	transcriptPath, err := startSheepPrintTranscript(workspace, jobName, prompt)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "warning: could not create print session transcript: %s\n", err)
 	}
@@ -3080,7 +3006,7 @@ func runClaudePrint(prompt, workspace, jobName string, extraEnv map[string]strin
 	return nil
 }
 
-func startDeclawPrintTranscript(workspace, jobName, prompt string) (string, error) {
+func startSheepPrintTranscript(workspace, jobName, prompt string) (string, error) {
 	if strings.TrimSpace(workspace) == "" {
 		return "", nil
 	}
@@ -3089,9 +3015,9 @@ func startDeclawPrintTranscript(workspace, jobName, prompt string) (string, erro
 		return "", err
 	}
 	now := time.Now().In(time.Local)
-	name := now.Format("2006-01-02T15-04-05") + "-declaw-print.md"
+	name := now.Format("2006-01-02T15-04-05") + "-sheep-print.md"
 	path := filepath.Join(sessionsDir, name)
-	title := "# Declaw Print Run " + now.Format("2006-01-02 15:04:05 MST")
+	title := "# Sheep Print Run " + now.Format("2006-01-02 15:04:05 MST")
 	parts := []string{title, ""}
 	if strings.TrimSpace(jobName) != "" {
 		parts = append(parts, fmt.Sprintf("- Job: `%s`", jobName))
@@ -3136,7 +3062,7 @@ func runClaudePrintTurn(sessionID, prompt, workspace string, extraEnv map[string
 	showSpinner := stdoutIsTerminal()
 	done := make(chan struct{})
 	if showSpinner {
-		go runDeclawSpinner(done)
+		go runSheepSpinner(done)
 	}
 	scanner := bufio.NewScanner(stdout)
 	scanner.Buffer(make([]byte, 0, 64*1024), 10*1024*1024)
@@ -3151,7 +3077,7 @@ func runClaudePrintTurn(sessionID, prompt, workspace string, extraEnv map[string
 	}
 	if showSpinner {
 		close(done)
-		clearDeclawSpinner()
+		clearSheepSpinner()
 	}
 	if err := scanner.Err(); err != nil {
 		_ = cmd.Wait()
@@ -3160,7 +3086,7 @@ func runClaudePrintTurn(sessionID, prompt, workspace string, extraEnv map[string
 	if err := cmd.Wait(); err != nil {
 		return seenSessionID, "", err
 	}
-	return seenSessionID, selectDeclawDisplayMessage(messages), nil
+	return seenSessionID, selectSheepDisplayMessage(messages), nil
 }
 
 func parseClaudeStreamJSONLine(line []byte) (string, string) {
@@ -3491,7 +3417,7 @@ func validateResumeJob(job JobRecord) error {
 func labelName(label string) string {
 	// Jobs created before the rename carry the com.sheep prefix and must stay
 	// listable and removable, so both namespaces are recognised here.
-	for _, prefix := range []string{labelPrefix, legacyLabelPrefix} {
+	for _, prefix := range []string{labelPrefix} {
 		for _, kind := range []string{".once.", ".recurring."} {
 			if strings.HasPrefix(label, prefix+kind) {
 				value := strings.TrimPrefix(label, prefix+kind)
@@ -3887,30 +3813,28 @@ func (f *stringListFlag) Set(value string) error {
 
 func scheduleValueFlags() map[string]bool {
 	return map[string]bool{
-		"prompt":            true,
-		"provider":          true,
-		"harness":           true,
-		"project":           true,
-		"workspace":         true,
-		"daily":             true,
-		"time":              true,
-		"weekdays":          true,
-		"weekly":            true,
-		"at":                true,
-		"year":              true,
-		"month":             true,
-		"day":               true,
-		"hour":              true,
-		"minute":            true,
-		"cwd":               true,
-		"stdout":            true,
-		"stderr":            true,
-		"weekday":           true,
-		"env":               true,
-		"type":              true,
-		"ui":                true,
-		"agent-color":       true,
-		"clear-agent-color": false,
+		"prompt":    true,
+		"provider":  true,
+		"harness":   true,
+		"project":   true,
+		"workspace": true,
+		"daily":     true,
+		"time":      true,
+		"weekdays":  true,
+		"weekly":    true,
+		"at":        true,
+		"year":      true,
+		"month":     true,
+		"day":       true,
+		"hour":      true,
+		"minute":    true,
+		"cwd":       true,
+		"stdout":    true,
+		"stderr":    true,
+		"weekday":   true,
+		"env":       true,
+		"type":      true,
+		"ui":        true,
 	}
 }
 
@@ -3926,7 +3850,6 @@ func internalRecurringValueFlags() map[string]bool {
 		"prompt-file":    true,
 		"workspace":      true,
 		"ui":             true,
-		"agent-color":    true,
 		"weekday":        true,
 	}
 }
@@ -3941,7 +3864,6 @@ func internalOnceValueFlags() map[string]bool {
 		"prompt-file":    true,
 		"workspace":      true,
 		"ui":             true,
-		"agent-color":    true,
 	}
 }
 
@@ -4259,9 +4181,6 @@ func (m *Manager) runtimeEnvForJob(job JobRecord, triggerKind, runDir, scheduled
 	env := runtimeEnv(job.Name, triggerKind, runDir, scheduledTime)
 	if job.Type == "codex" && job.Config.Kind == "once" && !job.WorkspaceBootstrap {
 		env["SHEEP_CODEX_STATELESS"] = "1"
-	}
-	if job.AgentColor != "" {
-		env["SHEEP_AGENT_COLOR"] = job.AgentColor
 	}
 	return env
 }

@@ -13,7 +13,7 @@ import (
 )
 
 // Settings is sheep's own per-conversation state. Agent stores are read-only
-// to declaw, so pins, ignores and aliases live here instead, keyed by
+// to sheep, so pins, ignores and aliases live here instead, keyed by
 // harness:session-id.
 type Settings struct {
 	Alias   string `json:"alias,omitempty"`

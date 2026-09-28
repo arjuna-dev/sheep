@@ -84,20 +84,15 @@ func isInternalActivityPath(path string) bool {
 		filepath.Join(applicationSupport, "pi"),
 		filepath.Join(applicationSupport, "sheep", "ai-agent"),
 		filepath.Join(applicationSupport, "sheep", "support", "runs"),
-		// Pre-rename locations, still present on upgraded machines.
-		filepath.Join(applicationSupport, "declaw", "ai-agent"),
-		filepath.Join(applicationSupport, "declaw", "support", "runs"),
 	}
 	for _, root := range internalRoots {
 		if pathWithin(path, filepath.ToSlash(filepath.Clean(root))) {
 			return true
 		}
 	}
-	for _, appName := range []string{"sheep", "declaw"} {
-		projectsRoot := filepath.Join(applicationSupport, appName, "projects")
-		if pathWithin(path, filepath.ToSlash(filepath.Clean(projectsRoot))) && hasPathComponent(path, "WORKSPACE") {
-			return true
-		}
+	projectsRoot := filepath.Join(applicationSupport, "sheep", "projects")
+	if pathWithin(path, filepath.ToSlash(filepath.Clean(projectsRoot))) && hasPathComponent(path, "WORKSPACE") {
+		return true
 	}
 	return false
 }

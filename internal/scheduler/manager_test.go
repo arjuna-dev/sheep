@@ -14,7 +14,7 @@ import (
 
 func TestScheduleValueFlagsIncludesEditProviderFlags(t *testing.T) {
 	flags := scheduleValueFlags()
-	for _, name := range []string{"provider", "type", "agent-color"} {
+	for _, name := range []string{"provider", "type"} {
 		if !flags[name] {
 			t.Fatalf("scheduleValueFlags()[%q] = false, want true", name)
 		}
@@ -108,7 +108,7 @@ func TestProviderValidation(t *testing.T) {
 	}
 }
 
-func TestClaudeUIValidationIncludesDeclaw(t *testing.T) {
+func TestClaudeUIValidationRejectsUnknownValues(t *testing.T) {
 	for _, value := range []string{"claude", "print"} {
 		if err := validateClaudeUI(value); err != nil {
 			t.Fatalf("validateClaudeUI(%q) returned error: %v", value, err)
@@ -153,7 +153,7 @@ func TestParseClaudeStreamJSONLineAssistantContent(t *testing.T) {
 	}
 }
 
-func TestClaudeCommandForDeclawUI(t *testing.T) {
+func TestClaudeCommandForPrintUI(t *testing.T) {
 	program, args := claudeCommandForUI("hello", "/tmp/workspace", "print")
 	if program != "claude" {
 		t.Fatalf("program = %q, want claude", program)

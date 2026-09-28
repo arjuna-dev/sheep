@@ -23,7 +23,7 @@ func TestInteractiveFreeTextWithQuoteBypassesCommandParser(t *testing.T) {
 	t.Setenv("SHEEP_FAKE_CODEX_PROMPT", capturePath)
 	t.Setenv("SHEEP_LAUNCHER_INPUT", "Tell the agent it's okay")
 
-	settingsPath := filepath.Join(home, "Library", "Application Support", "declaw", "settings.json")
+	settingsPath := filepath.Join(home, "Library", "Application Support", "sheep", "settings.json")
 	if err := os.MkdirAll(filepath.Dir(settingsPath), 0o755); err != nil {
 		t.Fatal(err)
 	}

@@ -31,18 +31,18 @@ func TestLiveAIAgentResponseE2E(t *testing.T) {
 		t.Skipf("%s not found in PATH: %v", provider, err)
 	}
 
-	bin := buildDeclawBinary(t)
+	bin := buildSheepBinary(t)
 	home := t.TempDir()
-	token := "DECLAW-LIVE-AI-AGENT-OK"
+	token := "SHEEP-LIVE-AI-AGENT-OK"
 
-	runDeclaw(t, home, bin, "settings", "provider", provider)
+	runSheep(t, home, bin, "settings", "provider", provider)
 	if provider == "codex" {
-		runDeclaw(t, home, bin, "settings", "codex-ui", ui)
+		runSheep(t, home, bin, "settings", "codex-ui", ui)
 	} else {
-		runDeclaw(t, home, bin, "settings", "claude-ui", ui)
+		runSheep(t, home, bin, "settings", "claude-ui", ui)
 	}
 
-	stdout, stderr := runDeclaw(t, home, bin, "ai-agent", "Reply with exactly "+token)
+	stdout, stderr := runSheep(t, home, bin, "ai-agent", "Reply with exactly "+token)
 	combined := stdout + "\n" + stderr
 	if !strings.Contains(combined, token) {
 		t.Fatalf("live ai-agent output did not contain %q\nstdout:\n%s\nstderr:\n%s", token, stdout, stderr)
@@ -60,7 +60,7 @@ func TestLiveClaudeSchedulePrintE2E(t *testing.T) {
 		t.Skipf("claude not found in PATH: %v", err)
 	}
 
-	bin := buildDeclawBinary(t)
+	bin := buildSheepBinary(t)
 	home := t.TempDir()
 	workspace := filepath.Join(t.TempDir(), "workspace")
 	if err := os.MkdirAll(workspace, 0o755); err != nil {
@@ -71,12 +71,12 @@ func TestLiveClaudeSchedulePrintE2E(t *testing.T) {
 	}
 
 	jobName := "live-schedule-" + strings.ToLower(strings.ReplaceAll(t.Name(), "/", "-"))
-	token := "DECLAW-LIVE-SCHEDULE-OK"
+	token := "SHEEP-LIVE-SCHEDULE-OK"
 	stdoutLog := filepath.Join(t.TempDir(), "schedule.stdout.log")
 	stderrLog := filepath.Join(t.TempDir(), "schedule.stderr.log")
 	scheduledAt := time.Now().Add(2 * time.Minute).In(time.Local).Format("2006-01-02 15:04")
 
-	runDeclaw(t, home, bin, "schedule", "claude", jobName,
+	runSheep(t, home, bin, "schedule", "claude", jobName,
 		"--workspace", workspace,
 		"--ui", "print",
 		"--at", scheduledAt,
@@ -87,7 +87,7 @@ func TestLiveClaudeSchedulePrintE2E(t *testing.T) {
 		"--env", "PATH="+os.Getenv("PATH"),
 	)
 	defer func() {
-		_, _, _ = runDeclawNoFail(home, bin, "schedule", "remove", jobName)
+		_, _, _ = runSheepNoFail(home, bin, "schedule", "remove", jobName)
 	}()
 
 	deadline := time.Now().Add(4 * time.Minute)
@@ -103,10 +103,10 @@ func TestLiveClaudeSchedulePrintE2E(t *testing.T) {
 	t.Fatalf("scheduled run did not produce token %q before timeout\nstdout:\n%s\nstderr:\n%s", token, stdout, stderr)
 }
 
-func buildDeclawBinary(t *testing.T) string {
+func buildSheepBinary(t *testing.T) string {
 	t.Helper()
-	bin := filepath.Join(t.TempDir(), "declaw")
-	cmd := exec.Command("go", "build", "-o", bin, "./cmd/declaw")
+	bin := filepath.Join(t.TempDir(), "sheep")
+	cmd := exec.Command("go", "build", "-o", bin, "./cmd/sheep")
 	cmd.Dir = repoRoot(t)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
@@ -124,16 +124,16 @@ func repoRoot(t *testing.T) string {
 	return filepath.Clean(filepath.Join(wd, "..", ".."))
 }
 
-func runDeclaw(t *testing.T, home, bin string, args ...string) (string, string) {
+func runSheep(t *testing.T, home, bin string, args ...string) (string, string) {
 	t.Helper()
-	stdout, stderr, err := runDeclawNoFail(home, bin, args...)
+	stdout, stderr, err := runSheepNoFail(home, bin, args...)
 	if err != nil {
 		t.Fatalf("%s %s failed: %v\nstdout:\n%s\nstderr:\n%s", bin, strings.Join(args, " "), err, stdout, stderr)
 	}
 	return stdout, stderr
 }
 
-func runDeclawNoFail(home, bin string, args ...string) (string, string, error) {
+func runSheepNoFail(home, bin string, args ...string) (string, string, error) {
 	cmd := exec.Command(bin, args...)
 	cmd.Env = append(os.Environ(), "HOME="+home)
 	var stdout strings.Builder

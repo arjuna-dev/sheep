@@ -115,13 +115,13 @@ func TestDetectorIgnoresAgentInternalCodexPaths(t *testing.T) {
 	}
 }
 
-func TestDetectorIgnoresAgentAndDeclawInternalPaths(t *testing.T) {
+func TestDetectorIgnoresSheepInternalPaths(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	paths := []string{
 		filepath.Join(home, ".claude", "projects", "memory"),
-		filepath.Join(home, "Library", "Application Support", "declaw", "support", "runs", "job"),
-		filepath.Join(home, "Library", "Application Support", "declaw", "projects", "demo", "WORKSPACE"),
+		filepath.Join(home, "Library", "Application Support", "sheep", "support", "runs", "job"),
+		filepath.Join(home, "Library", "Application Support", "sheep", "projects", "demo", "WORKSPACE"),
 		filepath.Join(t.TempDir(), "repo", ".git"),
 	}
 	for _, path := range paths {

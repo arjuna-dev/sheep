@@ -218,7 +218,7 @@ func (r *openCodeReader) ResumeCommand(conversation Conversation) (string, []str
 // antigravityReader reads the Antigravity CLI conversation index.
 //
 // Antigravity keeps a summary row per conversation in conversation_summaries.db
-// and the full step history in conversations/<id>.db as protobuf blobs. Declaw
+// and the full step history in conversations/<id>.db as protobuf blobs. Sheep
 // reads the summary index (which is plain SQL) and uses the stored preview for
 // cross-harness handoff; the protobuf step payloads are deliberately not parsed
 // because that format is private and unstable.

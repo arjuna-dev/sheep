@@ -479,7 +479,7 @@ func (a *App) settingsCommand(args []string) (string, error) {
 			return ui, nil
 		}
 		if len(args) != 2 {
-			return "", errors.New("usage: sheep settings codex-ui [app-server|declaw|codex]")
+			return "", errors.New("usage: sheep settings codex-ui [app-server|codex]")
 		}
 		if err := a.settings.SetDefaultCodexUI(args[1]); err != nil {
 			return "", err
@@ -498,7 +498,7 @@ func (a *App) settingsCommand(args []string) (string, error) {
 			return ui, nil
 		}
 		if len(args) != 2 {
-			return "", errors.New("usage: sheep settings claude-ui [claude|declaw|print]")
+			return "", errors.New("usage: sheep settings claude-ui [claude|print]")
 		}
 		if err := a.settings.SetDefaultClaudeUI(args[1]); err != nil {
 			return "", err

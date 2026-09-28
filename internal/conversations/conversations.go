@@ -1,7 +1,7 @@
 // Package conversations discovers individual agent chat sessions across every
 // supported harness and renders them into a portable transcript.
 //
-// Declaw never writes into an agent's own session storage. Readers open agent
+// Sheep never writes into an agent's own session storage. Readers open agent
 // data read-only, and any state sheep needs (pins, ignores, harness overrides)
 // lives in sheep's own registry. This keeps each harness free to change its
 // private on-disk format without sheep corrupting real history.

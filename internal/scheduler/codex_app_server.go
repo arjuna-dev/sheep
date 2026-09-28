@@ -47,12 +47,12 @@ func runCodexAppServerChat(prompt, workspace, jobName string, extraEnv map[strin
 	if _, err := exec.LookPath("codex"); err != nil {
 		return errors.New("codex command not found in PATH")
 	}
-	logPath := filepath.Join(os.TempDir(), "declaw-codex-app-server.err.log")
+	logPath := filepath.Join(os.TempDir(), "sheep-codex-app-server.err.log")
 	if runDir := envValue(extraEnv, "SHEEP_RUN_DIR"); strings.TrimSpace(runDir) != "" {
 		logPath = filepath.Join(runDir, "codex-app-server.err.log")
 	}
 
-	fmt.Println("declaw")
+	fmt.Println("sheep")
 	fmt.Println()
 
 	agentName := sheepAgentName(workspace)
@@ -212,8 +212,8 @@ func startCodexAppServer(workspace string, extraEnv map[string]string, stderrPat
 func (c *codexAppServerClient) initialize() error {
 	_, err := c.request("initialize", map[string]any{
 		"clientInfo": map[string]any{
-			"name":    "declaw",
-			"title":   "Declaw",
+			"name":    "sheep",
+			"title":   "Sheep",
 			"version": "0.0.0",
 		},
 		"capabilities": map[string]any{
@@ -232,7 +232,7 @@ func (c *codexAppServerClient) initialize() error {
 
 func (c *codexAppServerClient) startThread(workspace string, stateless bool) (string, error) {
 	params := map[string]any{
-		"serviceName":            "declaw",
+		"serviceName":            "sheep",
 		"approvalPolicy":         "never",
 		"sandbox":                "danger-full-access",
 		"experimentalRawEvents":  false,
@@ -293,12 +293,12 @@ func (c *codexAppServerClient) runTurn(threadID, prompt string) (string, error) 
 	showSpinner := stdoutIsTerminal()
 	done := make(chan struct{})
 	if showSpinner {
-		go runDeclawSpinner(done)
+		go runSheepSpinner(done)
 	}
 	err = c.readUntilTurnComplete(state)
 	if showSpinner {
 		close(done)
-		clearDeclawSpinner()
+		clearSheepSpinner()
 	}
 	if err != nil {
 		return "", err
@@ -306,7 +306,7 @@ func (c *codexAppServerClient) runTurn(threadID, prompt string) (string, error) 
 	if state.failure != "" {
 		return "", errors.New(state.failure)
 	}
-	return selectDeclawDisplayMessage(state.messages), nil
+	return selectSheepDisplayMessage(state.messages), nil
 }
 
 func (c *codexAppServerClient) request(method string, params any, state *appServerTurnState) (json.RawMessage, error) {

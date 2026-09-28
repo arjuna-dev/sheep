@@ -5,7 +5,6 @@ import (
 	"os"
 
 	"github.com/arjuna-dev/sheep/internal/app"
-	"github.com/arjuna-dev/sheep/internal/compat"
 )
 
 // Build metadata, overridden at release time via -ldflags.
@@ -16,8 +15,7 @@ var (
 )
 
 func main() {
-	// Honour DECLAW_* variables from before the rename.
-	compat.AdoptLegacyEnv()
+	// Honour SHEEP_* variables from before the rename.
 
 	if len(os.Args) > 1 {
 		switch os.Args[1] {

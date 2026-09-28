@@ -33,7 +33,6 @@ type Manager struct {
 }
 
 func NewManager() (*Manager, error) {
-	// Use the shared root so the declaw -> sheep migration applies here too,
 	// rather than resolving a second, stale copy of the directory.
 	root, err := paths.RootDir()
 	if err != nil {
@@ -307,20 +306,7 @@ func normalizeCodexUI(value string) string {
 	if value == "" {
 		return DefaultCodexUI
 	}
-	return retireDeclawUI(value, DefaultCodexUI)
-}
-
-// retireDeclawUI maps the removed built-in chat UI onto a supported value.
-//
-// Settings written before the UI was removed still hold "declaw" on disk, so
-// reading them must not surface a value the scheduler can no longer dispatch.
-func retireDeclawUI(value, fallback string) string {
-	switch value {
-	case "declaw", "sheep":
-		return fallback
-	default:
-		return value
-	}
+	return value
 }
 
 func normalizeClaudeUI(value string) string {
@@ -328,7 +314,7 @@ func normalizeClaudeUI(value string) string {
 	if value == "" {
 		return DefaultClaudeUI
 	}
-	return retireDeclawUI(value, DefaultClaudeUI)
+	return value
 }
 
 func normalizeTerminal(value string) string {

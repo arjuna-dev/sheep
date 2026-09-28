@@ -22,7 +22,6 @@ type JobRecord struct {
 	Prompt             string         `json:"prompt,omitempty"`
 	Workspace          string         `json:"workspace,omitempty"`
 	UI                 string         `json:"ui,omitempty"`
-	AgentColor         string         `json:"agent_color,omitempty"`
 	Cwd                string         `json:"cwd,omitempty"`
 	Stdout             string         `json:"stdout,omitempty"`
 	Stderr             string         `json:"stderr,omitempty"`

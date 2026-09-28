@@ -244,7 +244,7 @@ func TestSyntheticScheduleCommandRegressionSuite(t *testing.T) {
 			Name:         "daily-review",
 			Type:         "codex",
 			Prompt:       "Review the repo.",
-			PrimaryLabel: "com.declaw.daily-review",
+			PrimaryLabel: "com.sheep.daily-review",
 			Config: scheduler.ScheduleConfig{
 				Kind:          "recurring",
 				Hour:          9,
@@ -256,7 +256,7 @@ func TestSyntheticScheduleCommandRegressionSuite(t *testing.T) {
 			Name:      "one-shot",
 			Type:      "claude",
 			Prompt:    "Reply once.",
-			OnceLabel: "com.declaw.one-shot",
+			OnceLabel: "com.sheep.one-shot",
 			Config: scheduler.ScheduleConfig{
 				Kind:          "once",
 				Month:         5,
@@ -285,12 +285,12 @@ func TestSyntheticScheduleCommandRegressionSuite(t *testing.T) {
 		return stdout
 	}
 
-	assert([]string{"schedule", "list"}, 0, "daily-review\tcodex\trecurring\tcom.declaw.daily-review", "one-shot\tclaude\tonce\tcom.declaw.one-shot")
+	assert([]string{"schedule", "list"}, 0, "daily-review\tcodex\trecurring\tcom.sheep.daily-review", "one-shot\tclaude\tonce\tcom.sheep.one-shot")
 	assert([]string{"schedule", "get-prompt", "daily-review"}, 0, "Review the repo.")
 	assert([]string{"schedule", "get-time", "daily-review"}, 0, "daily 09:30")
 	assert([]string{"schedule", "get-time", "one-shot"}, 0, "once 05-04 08:15")
 	assert([]string{"schedule", "prune-once"}, 0, "pruned one-shot")
-	assert([]string{"schedule", "remove", "daily-review"}, 0, "removed com.declaw.daily-review")
+	assert([]string{"schedule", "remove", "daily-review"}, 0, "removed com.sheep.daily-review")
 	assert([]string{"schedule", "remove-all"}, 0, "no jobs installed")
 
 	h.writeJobs(t, map[string]scheduler.JobRecord{
@@ -298,7 +298,7 @@ func TestSyntheticScheduleCommandRegressionSuite(t *testing.T) {
 			Name:         "daily-review",
 			Type:         "codex",
 			Prompt:       "Review the repo.",
-			PrimaryLabel: "com.declaw.daily-review",
+			PrimaryLabel: "com.sheep.daily-review",
 			Config: scheduler.ScheduleConfig{
 				Kind:          "recurring",
 				Hour:          9,
@@ -310,7 +310,7 @@ func TestSyntheticScheduleCommandRegressionSuite(t *testing.T) {
 			Name:         "weekly-review",
 			Type:         "claude",
 			Prompt:       "Weekly review.",
-			PrimaryLabel: "com.declaw.weekly-review",
+			PrimaryLabel: "com.sheep.weekly-review",
 			Config: scheduler.ScheduleConfig{
 				Kind:          "recurring",
 				Hour:          10,
@@ -320,5 +320,5 @@ func TestSyntheticScheduleCommandRegressionSuite(t *testing.T) {
 			},
 		},
 	})
-	assert([]string{"schedule", "remove-all"}, 0, "removed com.declaw.daily-review", "removed com.declaw.weekly-review")
+	assert([]string{"schedule", "remove-all"}, 0, "removed com.sheep.daily-review", "removed com.sheep.weekly-review")
 }

@@ -21,7 +21,7 @@ import (
 // in translation. Cross-harness resume renders the conversation into a portable
 // transcript and injects it as the opening prompt of a fresh session, which is
 // the only safe option: harness session formats are private, mutually
-// incompatible, and must never be written by declaw.
+// incompatible, and must never be written by sheep.
 func (a *App) checkoutChat(args []string) (string, error) {
 	if len(args) == 0 {
 		return a.listChats()
