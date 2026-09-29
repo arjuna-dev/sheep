@@ -190,7 +190,7 @@ func newLauncherModel(commands []Command) launcherModel {
 	}
 	ti.Placeholder = placeholderFor(hints, start, false, "")
 	ti.CharLimit = 4000
-	ti.SetWidth(80)
+	ti.SetWidth(launcherInputWidth(defaultTerminalWidth))
 	ti.SetHeight(2)
 	ti.ShowLineNumbers = false
 	ti.Prompt = ""
@@ -290,6 +290,8 @@ func (m launcherModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
 		m.height = msg.Height
+		m.input.SetWidth(launcherInputWidth(msg.Width))
+		m.updateInputHeight()
 		return m, nil
 	case splashTickMsg:
 		if !m.splashPlaying {
@@ -424,6 +426,49 @@ func (m *launcherModel) updateInputHeight() {
 	m.input.SetHeight(launcherInputHeight(m.input.Value(), m.input.Width()))
 }
 
+// footerHint picks the longest keybinding hint that fits. The full sentence is
+// 78 columns, so on a narrow terminal it wraps and pushes the layout around;
+// the short forms keep the essential keys visible instead.
+func footerHint(inSubmenu bool, terminalWidth int) string {
+	if terminalWidth <= 0 {
+		terminalWidth = defaultTerminalWidth
+	}
+	full, short := "Type to ask sheep. Use / for commands. Enter sends, Ctrl+J newline, Esc quits.", "Type to ask. / for commands. Esc quits."
+	if inSubmenu {
+		full, short = "Use arrows to move, Enter to select or run, Esc/Backspace to go back.", "Arrows move. Enter selects. Esc goes back."
+	}
+	// The rendered row carries the same two-space margin as every other line.
+	if lipgloss.Width(full)+len(labelIndent) <= terminalWidth {
+		return full
+	}
+	return short
+}
+
+// defaultTerminalWidth is what we assume until the first WindowSizeMsg lands.
+const defaultTerminalWidth = 80
+
+// inputChromeWidth is what the textarea draws around the text it is given: the
+// two columns of horizontal padding on its base style plus the column it keeps
+// for the cursor at the end of a full line. Setting the content width to the
+// terminal width ignores this and every long line wraps, pushing typed text
+// below the box.
+const inputChromeWidth = 3
+
+// launcherInputWidth converts a terminal width into the content width the
+// textarea can use without its own decoration spilling past the edge.
+func launcherInputWidth(terminalWidth int) int {
+	if terminalWidth <= 0 {
+		terminalWidth = defaultTerminalWidth
+	}
+	width := terminalWidth - inputChromeWidth
+	// Keep a usable box on absurdly narrow terminals rather than a negative
+	// width the textarea would reject.
+	if width < 20 {
+		width = 20
+	}
+	return width
+}
+
 func launcherInputRows(value string, width int) int {
 	if width < 1 {
 		width = 1
@@ -544,10 +589,7 @@ func (m launcherModel) View() string {
 		titleText += " / " + strings.Join(m.breadcrumbs, " / ")
 	}
 	title := lipgloss.NewStyle().Bold(true).Render(titleText)
-	hintText := "Type to ask sheep. Use / for commands. Enter sends, Ctrl+J newline, Esc quits."
-	if len(m.breadcrumbs) > 0 {
-		hintText = "Use arrows to move, Enter to select or run, Esc/Backspace to go back."
-	}
+	hintText := footerHint(len(m.breadcrumbs) > 0, m.width)
 	hint := lipgloss.NewStyle().Foreground(lipgloss.Color("241")).Render(hintText)
 	selectedStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("#2563EB")).Bold(true)
 	muted := lipgloss.NewStyle().Foreground(lipgloss.Color("245"))
