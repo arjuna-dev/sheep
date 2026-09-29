@@ -60,38 +60,63 @@ func TestInputAcceptedDuringSplash(t *testing.T) {
 	}
 }
 
-// A terminal narrower than the artwork shows no animation rather than a
-// wrapped mess, and the prompt still renders.
-func TestSplashHiddenOnNarrowTerminal(t *testing.T) {
+// A terminal too small for a legible figure shows no animation rather than an
+// unreadable smudge, and the prompt still renders.
+func TestSplashHiddenOnTinyTerminal(t *testing.T) {
 	model := newLauncherModel(Commands())
 	if len(model.splashFrames) == 0 {
 		t.Skip("no splash artwork embedded")
 	}
 
-	narrow, _ := model.Update(tea.WindowSizeMsg{Width: 40, Height: 30})
-	if art := narrow.(launcherModel).splashView(); art != nil {
-		t.Errorf("narrow terminal rendered %d lines of art, want none", len(art))
+	tiny, _ := model.Update(tea.WindowSizeMsg{Width: 40, Height: 24})
+	if art := tiny.(launcherModel).splashView(); art != nil {
+		t.Errorf("tiny terminal rendered %d lines of art, want none", len(art))
 	}
-	if view := narrow.(launcherModel).View(); !strings.Contains(view, "sheep") {
-		t.Error("prompt missing on narrow terminal")
+	if view := tiny.(launcherModel).View(); !strings.Contains(view, "sheep") {
+		t.Error("prompt missing on tiny terminal")
 	}
 }
 
-// A terminal too short to fit the artwork above the prompt shows no animation:
-// losing the prompt off the top of the screen is worse than losing decoration.
-func TestSplashHiddenOnShortTerminal(t *testing.T) {
+// The artwork is taller than many full-screen terminals, so a terminal that
+// cannot fit it at full size must scale it down rather than hide it. Hiding
+// was the old behaviour and it meant the animation never appeared at all.
+func TestSplashScalesToFitTerminal(t *testing.T) {
 	model := newLauncherModel(Commands())
 	if len(model.splashFrames) == 0 {
 		t.Skip("no splash artwork embedded")
 	}
 
-	short, _ := model.Update(tea.WindowSizeMsg{Width: 200, Height: 30})
-	if art := short.(launcherModel).splashView(); art != nil {
-		t.Errorf("short terminal rendered %d lines of art, want none", len(art))
+	// A common full-screen size: shorter than the 50-row artwork.
+	sized, _ := model.Update(tea.WindowSizeMsg{Width: 200, Height: 50})
+	art := sized.(launcherModel).splashView()
+	if len(art) == 0 {
+		t.Fatal("no art on a 200x50 terminal; the animation should scale to fit")
+	}
+	if len(art) > 50-minPromptLines+1 {
+		t.Errorf("art height = %d, leaves too little room for the prompt", len(art))
 	}
 
-	tall, _ := model.Update(tea.WindowSizeMsg{Width: 200, Height: 70})
-	if art := tall.(launcherModel).splashView(); len(art) == 0 {
-		t.Error("tall terminal rendered no art, want the animation")
+	// The prompt must survive alongside it.
+	if view := sized.(launcherModel).View(); !strings.Contains(view, "sheep") {
+		t.Error("prompt missing when the animation is shown")
+	}
+}
+
+// Every frame occupies the same number of lines, so advancing frames never
+// shifts the prompt below the animation.
+func TestSplashFrameHeightIsStable(t *testing.T) {
+	model := newLauncherModel(Commands())
+	if len(model.splashFrames) == 0 {
+		t.Skip("no splash artwork embedded")
+	}
+	sized, _ := model.Update(tea.WindowSizeMsg{Width: 200, Height: 50})
+	current := sized.(launcherModel)
+
+	want := len(current.splashView())
+	for i := range current.splashFrames {
+		current.splashFrame = i
+		if got := len(current.splashView()); got != want {
+			t.Fatalf("frame %d height = %d, want %d", i, got, want)
+		}
 	}
 }

@@ -140,6 +140,12 @@ type launcherModel struct {
 // splash artwork before the animation is worth showing.
 const minPromptLines = 12
 
+// Below this size the figure loses too much detail to be worth drawing.
+const (
+	minSplashRows = 16
+	minSplashCols = 44
+)
+
 // splashTickMsg advances the startup animation by one frame.
 type splashTickMsg struct{}
 
@@ -365,27 +371,33 @@ func shouldAutocomplete(line string, filtered []Command, selected int) bool {
 	return strings.TrimSpace(line) != filtered[selected].Name
 }
 
-// splashView returns the current animation frame, or nothing when the
-// animation has no artwork or the terminal is too narrow to show it without
-// wrapping every line into noise.
+// splashView returns the current animation frame, scaled to whatever room the
+// terminal has above the prompt. The artwork is 50x90; rather than hiding it
+// on terminals smaller than that, it is sampled down to fit, and only dropped
+// when the remaining space is too small for the figure to read at all.
 func (m launcherModel) splashView() []string {
-	if len(m.splashFrames) == 0 {
+	if len(m.splashFrames) == 0 || m.width == 0 {
 		return nil
 	}
-	width := m.width
-	if width == 0 {
+
+	maxRows := m.splashHeight
+	if m.height > 0 {
+		maxRows = m.height - minPromptLines
+	}
+	maxCols := m.width
+	if maxRows < minSplashRows || maxCols < minSplashCols {
 		return nil
 	}
-	if width < splash.Width(m.splashFrames) {
-		return nil
+
+	frame := splash.Scale(m.splashFrames[m.splashFrame], maxRows, maxCols)
+
+	// Every frame is padded to one fixed height so advancing frames never
+	// shifts the prompt below.
+	height := m.splashHeight
+	if height > maxRows {
+		height = maxRows
 	}
-	// The prompt matters more than the decoration: if the artwork would push
-	// the input off the top of a short terminal, skip it entirely.
-	if m.height > 0 && m.splashHeight+minPromptLines > m.height {
-		return nil
-	}
-	frame := m.splashFrames[m.splashFrame]
-	return append(splash.Pad(frame, width, m.splashHeight), "")
+	return append(splash.Pad(frame, m.width, height), "")
 }
 
 func (m launcherModel) View() string {

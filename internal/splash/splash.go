@@ -65,6 +65,59 @@ func Height(frames [][]string) int {
 	return height
 }
 
+// Scale shrinks a frame to fit maxRows and maxCols, preserving its aspect by
+// sampling rows and columns. The artwork is 50x90, which is taller than many
+// full-screen terminals, so scaling is what lets the animation appear at all
+// rather than being skipped. A frame already within bounds is returned as-is.
+func Scale(frame []string, maxRows, maxCols int) []string {
+	rows := len(frame)
+	cols := 0
+	for _, line := range frame {
+		if n := len([]rune(line)); n > cols {
+			cols = n
+		}
+	}
+	if rows == 0 || cols == 0 {
+		return frame
+	}
+	if rows <= maxRows && cols <= maxCols {
+		return frame
+	}
+
+	targetRows := rows
+	if maxRows > 0 && targetRows > maxRows {
+		targetRows = maxRows
+	}
+	// Terminal cells are roughly twice as tall as wide, so the column budget
+	// is scaled against the row ratio to keep the figure from being squashed.
+	targetCols := cols
+	if targetRows < rows {
+		targetCols = cols * targetRows / rows
+	}
+	if maxCols > 0 && targetCols > maxCols {
+		targetCols = maxCols
+	}
+	if targetRows < 1 || targetCols < 1 {
+		return frame
+	}
+
+	scaled := make([]string, 0, targetRows)
+	for r := 0; r < targetRows; r++ {
+		line := []rune(frame[r*rows/targetRows])
+		out := make([]rune, 0, targetCols)
+		for c := 0; c < targetCols; c++ {
+			idx := c * cols / targetCols
+			if idx < len(line) {
+				out = append(out, line[idx])
+				continue
+			}
+			out = append(out, ' ')
+		}
+		scaled = append(scaled, strings.TrimRight(string(out), " "))
+	}
+	return scaled
+}
+
 // Pad returns the frame centred within width and extended to height lines.
 func Pad(frame []string, width, height int) []string {
 	artWidth := 0
