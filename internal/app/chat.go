@@ -120,7 +120,11 @@ func (a *App) chatCommand(selected conversations.Decorated, targetHarness activi
 	if len(transcript.Messages) == 0 {
 		return "", nil, errors.New("the conversation has no readable messages to carry over")
 	}
-	prompt := conversations.HandoffPrompt(transcript, string(targetHarness))
+	transcriptPath, err := conversations.WriteHandoffTranscript(transcript)
+	if err != nil {
+		return "", nil, fmt.Errorf("could not save the conversation transcript: %w", err)
+	}
+	prompt := conversations.HandoffPrompt(transcript, string(targetHarness), transcriptPath)
 	reasoningMode, err := a.effectiveCodexReasoningMode()
 	if err != nil {
 		return "", nil, err

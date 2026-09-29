@@ -183,15 +183,69 @@ func TestHandoffPromptFramesTranscriptAsContext(t *testing.T) {
 			{Role: "assistant", Content: "Fixed"},
 		},
 	}
-	prompt := HandoffPrompt(transcript, "claude")
-	for _, want := range []string{"Origin harness: codex", "Continuing in: claude", "Fix the bug", "BEGIN TRANSCRIPT"} {
+	prompt := HandoffPrompt(transcript, "claude", "/tmp/handoffs/codex-x.md")
+	for _, want := range []string{"Origin harness: codex", "Continuing in: claude", "/tmp/handoffs/codex-x.md"} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("prompt missing %q\n%s", want, prompt)
 		}
 	}
-	// The model must not answer the replayed history as if it were new input.
-	if !strings.Contains(prompt, "wait for the user's next instruction") {
-		t.Fatal("prompt should tell the agent not to act on the replayed transcript")
+	// The history is pointed at, not pasted: inlining it spends the new
+	// session's context on turns the agent may never need.
+	if strings.Contains(prompt, "Fix the bug") {
+		t.Fatal("the transcript body must not be inlined in the prompt")
+	}
+	// Reading immediately would duplicate the read it will do when the
+	// history actually matters, so the agent is told to wait.
+	if !strings.Contains(prompt, "Do not read it now") {
+		t.Fatal("prompt should tell the agent not to read the transcript yet")
+	}
+	if !strings.Contains(prompt, "Okay, I'm ready to continue working.") {
+		t.Fatal("prompt should ask for the ready acknowledgement")
+	}
+}
+
+// The file is what carries the history, so it must hold the turns in full.
+func TestTranscriptDocumentHoldsTheConversation(t *testing.T) {
+	transcript := Transcript{
+		Conversation: Conversation{Harness: "codex", Title: "Fix the bug", Path: "/tmp/demo"},
+		Messages: []Message{
+			{Role: "user", Content: "Fix the bug"},
+			{Role: "assistant", Content: "Fixed"},
+		},
+	}
+	document := TranscriptDocument(transcript)
+	for _, want := range []string{"# Fix the bug", "Origin harness: codex", "Fix the bug", "Fixed"} {
+		if !strings.Contains(document, want) {
+			t.Fatalf("document missing %q\n%s", want, document)
+		}
+	}
+}
+
+// A conversation handed over twice must not leave a trail of files, and the
+// path has to survive the session rather than living in a temporary directory.
+func TestWriteHandoffTranscriptIsStable(t *testing.T) {
+	t.Setenv("SHEEP_HOME", t.TempDir())
+	transcript := Transcript{
+		Conversation: Conversation{Harness: "codex", ID: "abc-123", Title: "Demo"},
+		Messages:     []Message{{Role: "user", Content: "hello"}},
+	}
+	first, err := WriteHandoffTranscript(transcript)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := WriteHandoffTranscript(transcript)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first != second {
+		t.Errorf("path changed between handoffs: %q then %q", first, second)
+	}
+	data, err := os.ReadFile(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "hello") {
+		t.Errorf("transcript file missing the conversation: %s", data)
 	}
 }
 
@@ -201,7 +255,7 @@ func TestHandoffPromptNotesCompaction(t *testing.T) {
 		Messages:     []Message{{Role: "assistant", Content: "Summary"}},
 		Compacted:    true,
 	}
-	if !strings.Contains(HandoffPrompt(transcript, "claude"), "compacted this conversation") {
+	if !strings.Contains(HandoffPrompt(transcript, "claude", "/tmp/x.md"), "compacted this conversation") {
 		t.Fatal("expected the prompt to disclose that the transcript is a compaction summary")
 	}
 }

@@ -88,7 +88,9 @@ func TestCommandsPutCheckoutOptionsFirst(t *testing.T) {
 	if len(commands) < 3 {
 		t.Fatalf("commands = %#v, want checkout project, checkout chat and schedule", commands)
 	}
-	want := []string{"/checkout project", "/checkout chat", "/schedule"}
+	// Checkout is the daily action and stays first; /ask is discovery and
+	// sits just below it.
+	want := []string{"/checkout project", "/checkout chat", "/ask"}
 	for i, name := range want {
 		if commands[i].Name != name {
 			t.Fatalf("commands[%d] = %q, want %q", i, commands[i].Name, name)

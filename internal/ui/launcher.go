@@ -18,6 +18,9 @@ type Command struct {
 	Name        string
 	Description string
 	Children    []Command
+	// Insert puts text into the prompt instead of running a command, so a
+	// suggestion can be edited before it is sent.
+	Insert string
 	// CommandLine keeps a stable, parser-safe command behind a friendly label.
 	// It is useful when a display name contains spaces or is derived from a
 	// project path.
@@ -46,6 +49,7 @@ func Commands() []Command {
 	return []Command{
 		{Name: "/checkout project", Description: "Open a recent project with its last used harness"},
 		{Name: "/checkout chat", Description: "Resume a recent conversation from any harness"},
+		{Name: "/ask", Description: "What you can ask sheep in plain English", Children: AskSheepCommands()},
 		{Name: "/schedule", Description: "Schedule commands and installed jobs", Children: ScheduleCommands()},
 		{Name: "/create", Description: "Create an empty project in the current directory"},
 		{Name: "/add-as-project", Description: "Track the current directory after confirmation"},
@@ -145,6 +149,11 @@ type launcherModel struct {
 	splashHeight  int
 	width         int
 	height        int
+
+	// Rotating placeholder state. The prompt is the least discoverable part
+	// of the launcher, so it advertises a different capability each time.
+	hints     []string
+	hintIndex int
 }
 
 // minPromptLines is the room the prompt and command list need below the
@@ -169,7 +178,17 @@ func splashTick() tea.Cmd {
 func newLauncherModel(commands []Command) launcherModel {
 	ti := textarea.New()
 	ti.Focus()
-	ti.Placeholder = "Ask sheep..."
+	hints := suggestionHints()
+	// A different capability each launch: a fixed "Ask sheep..." never tells
+	// anyone that schedules can be written in plain English.
+	start := 0
+	if len(hints) > 0 {
+		start = int(time.Now().UnixNano()) % len(hints)
+		if start < 0 {
+			start += len(hints)
+		}
+	}
+	ti.Placeholder = placeholderFor(hints, start, false, "")
 	ti.CharLimit = 4000
 	ti.SetWidth(80)
 	ti.SetHeight(2)
@@ -190,10 +209,71 @@ func newLauncherModel(commands []Command) launcherModel {
 		splashFrames:  frames,
 		splashPlaying: len(frames) > 0,
 		splashHeight:  splash.Height(frames),
+		hints:         hints,
+		hintIndex:     start,
 	}
 	model.updateInputHeight()
 	model.filtered = model.filterCommands("")
 	return model
+}
+
+// popToTopLevel returns to the root menu, used when a suggestion is loaded so
+// the prompt that receives it is the one that talks to the agent.
+func (m *launcherModel) popToTopLevel() {
+	for len(m.commandStack) > 0 {
+		m.commands = m.commandStack[len(m.commandStack)-1]
+		m.commandStack = m.commandStack[:len(m.commandStack)-1]
+	}
+	m.breadcrumbs = nil
+	m.refreshPlaceholder(false)
+}
+
+// placeholderFor builds the prompt hint. At the top level the prompt talks to
+// the agent, so it advertises a capability; inside a submenu the same box
+// filters the list, and saying "Ask sheep" there would be a lie.
+func placeholderFor(hints []string, index int, searching bool, noun string) string {
+	if searching {
+		if noun != "" {
+			return "Search " + noun + "..."
+		}
+		return "Search anything..."
+	}
+	if len(hints) == 0 {
+		return "Ask sheep..."
+	}
+	return "Ask sheep to " + hints[((index%len(hints))+len(hints))%len(hints)] + "..."
+}
+
+// searching reports whether the prompt is acting as a filter rather than as
+// the agent's input, which is true anywhere below the top level.
+func (m launcherModel) searching() bool {
+	return len(m.commandStack) > 0
+}
+
+// searchNoun names what the current submenu holds, so the placeholder says
+// "Search chats" rather than something generic.
+func (m launcherModel) searchNoun() string {
+	if len(m.breadcrumbs) == 0 {
+		return ""
+	}
+	switch strings.TrimSpace(m.breadcrumbs[0]) {
+	case "/checkout chat":
+		return "chats"
+	case "/checkout project":
+		return "projects"
+	case "/ask":
+		return "what sheep can do"
+	}
+	return ""
+}
+
+// refreshPlaceholder keeps the hint in step with the current depth, advancing
+// the rotation when returning to the top level so a session shows several.
+func (m *launcherModel) refreshPlaceholder(advance bool) {
+	if advance && len(m.hints) > 0 {
+		m.hintIndex = (m.hintIndex + 1) % len(m.hints)
+	}
+	m.input.Placeholder = placeholderFor(m.hints, m.hintIndex, m.searching(), m.searchNoun())
 }
 
 func (m launcherModel) Init() tea.Cmd {
@@ -233,6 +313,9 @@ func (m launcherModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.breadcrumbs = m.breadcrumbs[:len(m.breadcrumbs)-1]
 				m.input.SetValue("")
 				m.updateInputHeight()
+				// Back at the top level the prompt talks to the agent again,
+				// and a fresh hint shows another capability.
+				m.refreshPlaceholder(!m.searching())
 				m.filtered = m.filterCommands("")
 				m.selected = 0
 				return m, nil
@@ -243,6 +326,7 @@ func (m launcherModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.commands = m.commandStack[len(m.commandStack)-1]
 				m.commandStack = m.commandStack[:len(m.commandStack)-1]
 				m.breadcrumbs = m.breadcrumbs[:len(m.breadcrumbs)-1]
+				m.refreshPlaceholder(!m.searching())
 				m.filtered = m.filterCommands("")
 				m.selected = 0
 				return m, nil
@@ -266,12 +350,24 @@ func (m launcherModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, tea.Quit
 			}
 			if line == "" && len(m.filtered) > 0 {
+				// A suggestion is a starting point, not a command: it goes
+				// into the prompt so the user can finish and edit it.
+				if insert := m.filtered[m.selected].Insert; insert != "" {
+					m.popToTopLevel()
+					m.input.SetValue(insert)
+					m.input.CursorEnd()
+					m.updateInputHeight()
+					m.filtered = m.filterCommands(insert)
+					m.selected = 0
+					return m, nil
+				}
 				if len(m.filtered[m.selected].Children) > 0 {
 					m.breadcrumbs = append(m.breadcrumbs, m.filtered[m.selected].Name)
 					m.commandStack = append(m.commandStack, m.commands)
 					m.commands = m.filtered[m.selected].Children
 					m.input.SetValue("")
 					m.updateInputHeight()
+					m.refreshPlaceholder(false)
 					m.filtered = m.filterCommands("")
 					m.selected = 0
 					return m, nil
@@ -285,6 +381,7 @@ func (m launcherModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.commands = m.filtered[m.selected].Children
 				m.input.SetValue("")
 				m.updateInputHeight()
+				m.refreshPlaceholder(false)
 				m.filtered = m.filterCommands("")
 				m.selected = 0
 				return m, nil
@@ -296,6 +393,7 @@ func (m launcherModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.commands = m.filtered[m.selected].Children
 					m.input.SetValue("")
 					m.updateInputHeight()
+					m.refreshPlaceholder(false)
 					m.filtered = m.filterCommands("")
 					m.selected = 0
 					return m, nil
@@ -468,7 +566,11 @@ func (m launcherModel) View() string {
 	)
 
 	if m.hideCommands() {
-		lines = append(lines, labelIndent+muted.Render("Press Enter to ask sheep. Ctrl+J adds a new line."))
+		hint := "Press Enter to ask sheep. Ctrl+J adds a new line."
+		if m.searching() {
+			hint = "Type to search. Esc goes back."
+		}
+		lines = append(lines, labelIndent+muted.Render(hint))
 	} else if len(m.filtered) == 0 {
 		lines = append(lines, labelIndent+muted.Render("No matching commands"))
 	} else {
@@ -501,6 +603,21 @@ func (m launcherModel) filterCommands(input string) []Command {
 	if query == "" {
 		return append([]Command(nil), m.commands...)
 	}
+	// Below the top level the prompt is a search box, so plain words filter
+	// the list instead of being sent to the agent. Every term must match
+	// somewhere in the row, which is what lets "heydata claude" narrow to one
+	// harness inside one project.
+	if m.searching() && !strings.HasPrefix(query, "/") {
+		terms := strings.Fields(query)
+		filtered := make([]Command, 0, len(m.commands))
+		for _, command := range m.commands {
+			if matchesAllTerms(command, terms) {
+				filtered = append(filtered, command)
+			}
+		}
+		return filtered
+	}
+
 	if !strings.HasPrefix(query, "/") {
 		return nil
 	}
@@ -524,6 +641,28 @@ func (m launcherModel) filterCommands(input string) []Command {
 		}
 	}
 	return filtered
+}
+
+// searchableText is everything a search term may match: the title, the muted
+// project prefix, and the description, which carries the harness, the date and
+// the path.
+func searchableText(command Command) string {
+	return strings.ToLower(strings.Join([]string{
+		command.Name,
+		command.Prefix,
+		command.Description,
+		commandLine(command),
+	}, " "))
+}
+
+func matchesAllTerms(command Command, terms []string) bool {
+	haystack := searchableText(command)
+	for _, term := range terms {
+		if !strings.Contains(haystack, term) {
+			return false
+		}
+	}
+	return true
 }
 
 func commandLine(command Command) string {
