@@ -749,6 +749,7 @@ func checkoutCommandChildren(projectList []projects.Project, fallback string) []
 		children = append(children, ui.Command{
 			Name:        displayPrefix,
 			CommandLine: commandPrefix,
+			Marker:      projectPinMarker(project),
 			Description: fmt.Sprintf("%s%s — %s", lastUsed, projectStatusSuffix(project), project.Path),
 			// One action screen per project, mirroring the chat menu: pin,
 			// ignore and alias are reachable where the project is chosen.
@@ -853,11 +854,18 @@ func harnessCommandChildrenWithPrefixes(displayPrefix, commandPrefix, descriptio
 	return children
 }
 
+// projectPinMarker prefixes a pinned project with a star. The mark sits where
+// the eye already is, so pinning reads at a glance instead of costing a word
+// in the description.
+func projectPinMarker(project projects.Project) string {
+	if project.Pinned {
+		return "*"
+	}
+	return ""
+}
+
 func projectStatusSuffix(project projects.Project) string {
 	var statuses []string
-	if project.Pinned {
-		statuses = append(statuses, "pinned")
-	}
 	if project.Ignored {
 		statuses = append(statuses, "ignored")
 	}

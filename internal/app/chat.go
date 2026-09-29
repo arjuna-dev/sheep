@@ -411,6 +411,7 @@ func (a *App) checkoutChatCommandChildren() ([]ui.Command, error) {
 			// and the title rather than ahead of both.
 			Prefix:      chatProjectPrefix(item),
 			PrefixAfter: "/checkout chat",
+			Marker:      chatPinMarker(item),
 			Description: chatMenuDescription(item),
 			// One action screen per conversation: resuming and curating it
 			// are the same decision, so pin/ignore/alias sit alongside
@@ -524,6 +525,15 @@ func chatProjectName(item conversations.Decorated) string {
 	return base
 }
 
+// chatPinMarker prefixes a pinned conversation with a star, matching projects
+// and the chat listing rather than spending a word on it in the description.
+func chatPinMarker(item conversations.Decorated) string {
+	if item.Settings.Pinned {
+		return "*"
+	}
+	return ""
+}
+
 func chatMenuDescription(item conversations.Decorated) string {
 	parts := []string{displayHarness(string(item.Harness))}
 	if !item.UpdatedAt.IsZero() {
@@ -534,9 +544,6 @@ func chatMenuDescription(item conversations.Decorated) string {
 	}
 	if item.Compacted {
 		parts = append(parts, "compacted")
-	}
-	if item.Settings.Pinned {
-		parts = append(parts, "pinned")
 	}
 	if item.Settings.Ignored {
 		parts = append(parts, "ignored")
