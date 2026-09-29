@@ -18,9 +18,7 @@ import (
 	"github.com/arjuna-dev/sheep/internal/projects"
 	"github.com/arjuna-dev/sheep/internal/scheduler"
 	"github.com/arjuna-dev/sheep/internal/settings"
-	"github.com/arjuna-dev/sheep/internal/splash"
 	"github.com/arjuna-dev/sheep/internal/ui"
-	"golang.org/x/term"
 )
 
 type App struct {
@@ -81,10 +79,6 @@ func (a *App) Run(args []string) int {
 }
 
 func (a *App) runInteractive() int {
-	// The splash plays once on entry; the loop re-runs after every command
-	// and replaying the animation each time would be noise.
-	splash.Play(splash.Options{Animate: term.IsTerminal(int(os.Stdout.Fd()))})
-
 	for {
 		commands, err := a.interactiveCommands()
 		if err != nil {

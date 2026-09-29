@@ -5,9 +5,11 @@ import (
 	"os"
 	"strings"
 
+	"github.com/arjuna-dev/sheep/internal/splash"
 	"github.com/charmbracelet/bubbles/textarea"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"time"
 )
 
 type Command struct {
@@ -122,6 +124,29 @@ type launcherModel struct {
 	offset       int
 	commandLine  string
 	exit         bool
+
+	// Splash animation state. The animation is decorative: it plays above a
+	// fully interactive prompt and stops on its own, so input is never
+	// blocked waiting for it.
+	splashFrames  [][]string
+	splashFrame   int
+	splashPlaying bool
+	splashHeight  int
+	width         int
+	height        int
+}
+
+// minPromptLines is the room the prompt and command list need below the
+// splash artwork before the animation is worth showing.
+const minPromptLines = 12
+
+// splashTickMsg advances the startup animation by one frame.
+type splashTickMsg struct{}
+
+func splashTick() tea.Cmd {
+	return tea.Tick(splash.FrameInterval, func(time.Time) tea.Msg {
+		return splashTickMsg{}
+	})
 }
 
 func newLauncherModel(commands []Command) launcherModel {
@@ -141,9 +166,13 @@ func newLauncherModel(commands []Command) launcherModel {
 	ti.BlurredStyle.CursorLine = lipgloss.NewStyle()
 	ti.KeyMap.InsertNewline.SetKeys("ctrl+j")
 
+	frames := splash.Frames()
 	model := launcherModel{
-		input:    ti,
-		commands: commands,
+		input:         ti,
+		commands:      commands,
+		splashFrames:  frames,
+		splashPlaying: len(frames) > 0,
+		splashHeight:  splash.Height(frames),
 	}
 	model.updateInputHeight()
 	model.filtered = model.filterCommands("")
@@ -151,11 +180,33 @@ func newLauncherModel(commands []Command) launcherModel {
 }
 
 func (m launcherModel) Init() tea.Cmd {
+	if m.splashPlaying {
+		// The prompt is already focused, so the animation and typing start
+		// together rather than one after the other.
+		return tea.Batch(textarea.Blink, splashTick())
+	}
 	return textarea.Blink
 }
 
 func (m launcherModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width = msg.Width
+		m.height = msg.Height
+		return m, nil
+	case splashTickMsg:
+		if !m.splashPlaying {
+			return m, nil
+		}
+		m.splashFrame++
+		// The loop ends back on the opening frame, which is the pose the
+		// animation is meant to rest on.
+		if m.splashFrame >= len(m.splashFrames) {
+			m.splashFrame = 0
+			m.splashPlaying = false
+			return m, nil
+		}
+		return m, splashTick()
 	case tea.KeyMsg:
 		switch msg.String() {
 		case "ctrl+c", "esc":
@@ -314,6 +365,29 @@ func shouldAutocomplete(line string, filtered []Command, selected int) bool {
 	return strings.TrimSpace(line) != filtered[selected].Name
 }
 
+// splashView returns the current animation frame, or nothing when the
+// animation has no artwork or the terminal is too narrow to show it without
+// wrapping every line into noise.
+func (m launcherModel) splashView() []string {
+	if len(m.splashFrames) == 0 {
+		return nil
+	}
+	width := m.width
+	if width == 0 {
+		return nil
+	}
+	if width < splash.Width(m.splashFrames) {
+		return nil
+	}
+	// The prompt matters more than the decoration: if the artwork would push
+	// the input off the top of a short terminal, skip it entirely.
+	if m.height > 0 && m.splashHeight+minPromptLines > m.height {
+		return nil
+	}
+	frame := m.splashFrames[m.splashFrame]
+	return append(splash.Pad(frame, width, m.splashHeight), "")
+}
+
 func (m launcherModel) View() string {
 	titleText := "sheep"
 	if len(m.breadcrumbs) > 0 {
@@ -328,12 +402,18 @@ func (m launcherModel) View() string {
 	selectedStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("#2563EB")).Bold(true)
 	muted := lipgloss.NewStyle().Foreground(lipgloss.Color("245"))
 
-	lines := []string{
+	lines := []string{}
+	// The animation sits above the prompt and occupies a fixed-height block,
+	// so the input never jumps as frames advance.
+	if art := m.splashView(); len(art) > 0 {
+		lines = append(lines, art...)
+	}
+	lines = append(lines,
 		title,
 		"",
 		m.input.View(),
 		"",
-	}
+	)
 
 	if m.hideCommands() {
 		lines = append(lines, muted.Render("Press Enter to ask sheep. Ctrl+J adds a new line."))
