@@ -249,7 +249,15 @@ func (m *Manager) List(args []string) (string, error) {
 	lines := make([]string, 0, len(names))
 	for _, name := range names {
 		project := registry.Projects[name]
+		// Match the menus: agent-owned and one-off run workspaces are not
+		// projects, so listing them here would contradict what checkout shows.
+		if project.Discovered && project.Linked && isHiddenDiscoveredPath(project.Path) {
+			continue
+		}
 		lines = append(lines, fmt.Sprintf("%s\t%s", project.DisplayName(), project.Path))
+	}
+	if len(lines) == 0 {
+		return "no tracked projects", nil
 	}
 	return strings.Join(lines, "\n"), nil
 }
@@ -282,7 +290,7 @@ func (m *Manager) RecentProjects() ([]Project, error) {
 	}
 	visible := projects[:0]
 	for _, project := range projects {
-		if project.Discovered && project.Linked && activity.IsInternalActivityPath(project.Path) {
+		if project.Discovered && project.Linked && isHiddenDiscoveredPath(project.Path) {
 			continue
 		}
 		visible = append(visible, project)
@@ -318,7 +326,7 @@ func (m *Manager) CheckoutProjects() ([]Project, error) {
 		if project.Ignored {
 			continue
 		}
-		if project.Discovered && project.Linked && activity.IsInternalActivityPath(project.Path) {
+		if project.Discovered && project.Linked && isHiddenDiscoveredPath(project.Path) {
 			continue
 		}
 		visible = append(visible, project)
@@ -632,6 +640,11 @@ func (m *Manager) MergeActivities(records []activity.Record) error {
 			continue
 		}
 		if activity.IsInternalActivityPath(path) {
+			continue
+		}
+		// A one-off run workspace is named after the prompt that created it,
+		// so it is noise as a project. The conversation itself still lists.
+		if activity.IsOneOffWorkspacePath(path) {
 			continue
 		}
 		// Agents run from whatever subdirectory suits the task; attribute the
@@ -1106,6 +1119,14 @@ func canonicalDirectory(value string) (string, error) {
 		absPath = filepath.Clean(resolved)
 	}
 	return absPath, nil
+}
+
+// isHiddenDiscoveredPath reports whether an auto-discovered project should stay
+// out of project lists: agent-owned workspaces and the scratch directories a
+// harness creates for a single run, which are named after the prompt rather
+// than anything durable.
+func isHiddenDiscoveredPath(path string) bool {
+	return activity.IsInternalActivityPath(path) || activity.IsOneOffWorkspacePath(path)
 }
 
 // collapseDiscoveredSubdirectories folds auto-discovered projects onto the

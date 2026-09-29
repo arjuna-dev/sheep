@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // NormalizeDirectory exposes the shared directory canonicalization used by
@@ -95,6 +96,50 @@ func isInternalActivityPath(path string) bool {
 		return true
 	}
 	return false
+}
+
+// IsOneOffWorkspacePath identifies the scratch directories a harness creates
+// for a single run, such as ~/Documents/Codex/2026-09-26/s. They are named
+// after the first word of the prompt, so they are meaningless as projects, but
+// the conversations that happened inside them are still worth listing.
+func IsOneOffWorkspacePath(path string) bool {
+	cleaned := filepath.ToSlash(filepath.Clean(strings.TrimSpace(path)))
+	if cleaned == "" {
+		return false
+	}
+	home, err := activityHomeDir()
+	if err != nil {
+		return false
+	}
+	// activityHomeDir resolves symlinks, so the candidate must be resolved the
+	// same way or the two never share a prefix (on macOS /var vs /private/var).
+	if resolved, err := filepath.EvalSymlinks(cleaned); err == nil {
+		cleaned = filepath.ToSlash(filepath.Clean(resolved))
+	}
+	root := filepath.ToSlash(filepath.Join(home, "Documents", "Codex"))
+	if !pathWithin(cleaned, root) || cleaned == root {
+		return false
+	}
+	relative := strings.TrimPrefix(strings.TrimPrefix(cleaned, root), "/")
+	parts := strings.Split(relative, "/")
+	// The first component below the root is the run date, either alone with
+	// the prompt slug nested beneath it (2026-09-26/s) or joined to the slug
+	// in the older layout (2026-04-22-use-computer-use-plugin).
+	return len(parts) > 0 && startsWithRunDate(parts[0])
+}
+
+// startsWithRunDate reports whether a path component begins with a YYYY-MM-DD
+// run date.
+func startsWithRunDate(value string) bool {
+	const dateLength = len("2006-01-02")
+	if len(value) < dateLength {
+		return false
+	}
+	if len(value) > dateLength && value[dateLength] != '-' {
+		return false
+	}
+	_, err := time.Parse("2006-01-02", value[:dateLength])
+	return err == nil
 }
 
 func hasPathComponent(path, component string) bool {

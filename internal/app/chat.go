@@ -407,8 +407,10 @@ func (a *App) checkoutChatCommandChildren() ([]ui.Command, error) {
 			Name:        displayPrefix,
 			CommandLine: commandPrefix,
 			// The project qualifies the title in a lighter weight instead of
-			// competing with it for attention.
+			// competing with it for attention, and sits between the command
+			// and the title rather than ahead of both.
 			Prefix:      chatProjectPrefix(item),
+			PrefixAfter: "/checkout chat",
 			Description: chatMenuDescription(item),
 			// One action screen per conversation: resuming and curating it
 			// are the same decision, so pin/ignore/alias sit alongside
@@ -493,6 +495,11 @@ func chatIgnoreDescription(item conversations.Decorated) string {
 // chatProjectPrefix is the project shown ahead of a conversation title. It is
 // empty when the title already names the project, so the list never repeats it.
 func chatProjectPrefix(item conversations.Decorated) string {
+	// A one-off run workspace is not a project and its directory name is just
+	// the first word of the prompt, so say what it actually was.
+	if activity.IsOneOffWorkspacePath(item.Path) {
+		return "one-off chat"
+	}
 	project := chatProjectName(item)
 	if project == "" {
 		return ""

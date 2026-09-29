@@ -1,6 +1,8 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/arjuna-dev/sheep/internal/conversations"
@@ -34,5 +36,25 @@ func TestChatProjectPrefixWithoutPath(t *testing.T) {
 	item := conversations.Decorated{Conversation: conversations.Conversation{Title: "Astra research"}}
 	if got := chatProjectPrefix(item); got != "" {
 		t.Errorf("prefix = %q, want empty", got)
+	}
+}
+
+// A one-off run workspace is excluded from projects but its conversations
+// still list, so the prefix says what the chat actually was instead of naming
+// a directory that is really the first word of the prompt.
+func TestChatProjectPrefixNamesOneOffChats(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	dir := filepath.Join(home, "Documents", "Codex", "2026-09-29", "v")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	item := conversations.Decorated{Conversation: conversations.Conversation{
+		Title: "Share skills across harnesses",
+		Path:  dir,
+	}}
+	if got, want := chatProjectPrefix(item), "one-off chat"; got != want {
+		t.Errorf("prefix = %q, want %q", got, want)
 	}
 }

@@ -22,11 +22,13 @@ type Command struct {
 	// It is useful when a display name contains spaces or is derived from a
 	// project path.
 	CommandLine string
-	// Prefix is contextual qualification shown before Name in a lighter
-	// weight, such as the project a conversation belongs to. It carries less
-	// visual weight than the label it qualifies, so a list of chats reads as
-	// titles first and context second.
+	// Prefix is contextual qualification such as the project a conversation
+	// belongs to. It renders in a lighter weight between PrefixAfter and the
+	// rest of Name, so a chat reads as command, then context, then title.
 	Prefix string
+	// PrefixAfter is the leading part of Name that Prefix follows, typically
+	// the command itself. Empty means Prefix leads the whole label.
+	PrefixAfter string
 }
 
 type Result struct {
@@ -405,6 +407,23 @@ func (m launcherModel) splashView() []string {
 	return append(splash.Pad(frame, m.width, height), "")
 }
 
+// renderCommandLabel styles a command label so the command and its title share
+// one weight while contextual qualification recedes. Styling each segment
+// separately keeps the muted prefix muted even on the selected row, which a
+// single Render over the whole line would override.
+func renderCommandLabel(command Command, nameStyle, mutedStyle lipgloss.Style) string {
+	if command.Prefix == "" {
+		return nameStyle.Render(command.Name)
+	}
+	prefix := mutedStyle.Render(command.Prefix + ":")
+	head, rest, found := strings.Cut(command.Name, command.PrefixAfter)
+	if command.PrefixAfter == "" || !found || head != "" {
+		// Without a usable split point the qualification leads the label.
+		return prefix + " " + nameStyle.Render(command.Name)
+	}
+	return nameStyle.Render(command.PrefixAfter) + " " + prefix + " " + nameStyle.Render(strings.TrimSpace(rest))
+}
+
 func (m launcherModel) View() string {
 	titleText := "sheep"
 	if len(m.breadcrumbs) > 0 {
@@ -445,15 +464,11 @@ func (m launcherModel) View() string {
 		}
 		for idx, command := range m.filtered[start:end] {
 			absoluteIdx := start + idx
-			label := command.Name
-			if command.Prefix != "" {
-				label = muted.Render(command.Prefix+":") + " " + label
-			}
-			line := fmt.Sprintf("%s  %s", label, muted.Render(command.Description))
+			nameStyle := lipgloss.NewStyle()
 			if absoluteIdx == m.selected {
-				lines = append(lines, selectedStyle.Render(line))
-				continue
+				nameStyle = selectedStyle
 			}
+			line := fmt.Sprintf("%s  %s", renderCommandLabel(command, nameStyle, muted), muted.Render(command.Description))
 			lines = append(lines, line)
 		}
 		if end < len(m.filtered) {
