@@ -762,8 +762,8 @@ func checkoutCommandChildren(projectList []projects.Project, fallback string) []
 					Description: "Change harness",
 					Children:    harnessCommandChildrenWithPrefixes(displayPrefix+" change-harness", commandPrefix+" change-harness", "Choose a harness"),
 				},
-				{Name: displayPrefix + " pin", CommandLine: "/project-settings " + project.Name + " pin " + projectPinValue(project), Description: projectPinDescription(project)},
-				{Name: displayPrefix + " ignore", CommandLine: "/project-settings " + project.Name + " ignore " + projectIgnoreValue(project), Description: projectIgnoreDescription(project)},
+				{Name: displayPrefix + " " + projectPinWord(project), CommandLine: "/project-settings " + project.Name + " pin " + projectPinValue(project), Description: projectPinDescription(project)},
+				{Name: displayPrefix + " " + projectIgnoreWord(project), CommandLine: "/project-settings " + project.Name + " ignore " + projectIgnoreValue(project), Description: projectIgnoreDescription(project)},
 				{Name: displayPrefix + " alias", CommandLine: "/project-settings " + project.Name + " give alias", Description: "Give the project a display name"},
 			},
 		})
@@ -773,6 +773,15 @@ func checkoutCommandChildren(projectList []projects.Project, fallback string) []
 
 // Pin and ignore are toggles: each offers the action that changes the current
 // state, so the menu label matches the effect of selecting it.
+// projectPinWord labels the entry with the action it performs, so a pinned
+// project offers "unpin" rather than a "pin" that silently toggles.
+func projectPinWord(project projects.Project) string {
+	if project.Pinned {
+		return "unpin"
+	}
+	return "pin"
+}
+
 func projectPinValue(project projects.Project) string {
 	if project.Pinned {
 		return "off"
@@ -785,6 +794,14 @@ func projectPinDescription(project projects.Project) string {
 		return "Unpin project from the top"
 	}
 	return "Pin project to the top"
+}
+
+// projectIgnoreWord labels the entry with the action it performs.
+func projectIgnoreWord(project projects.Project) string {
+	if project.Ignored {
+		return "unignore"
+	}
+	return "ignore"
 }
 
 func projectIgnoreValue(project projects.Project) string {
@@ -825,8 +842,8 @@ func projectSettingsCommandChildren(projects []projects.Project, fallback string
 				{Name: displayPrefix + " path", CommandLine: commandPrefix + " path", Description: "Show the canonical filesystem path"},
 				{Name: displayPrefix + " harness", CommandLine: commandPrefix + " harness", Description: "Choose the default harness", Children: harnessCommandChildrenWithPrefixes(displayPrefix+" harness", commandPrefix+" harness", "Choose a harness")},
 				{Name: displayPrefix + " give alias", CommandLine: commandPrefix + " give alias", Description: "Set a custom display name"},
-				{Name: displayPrefix + " pin", CommandLine: commandPrefix + " pin " + pinValue, Description: pinDescription},
-				{Name: displayPrefix + " ignore", CommandLine: commandPrefix + " ignore " + ignoreValue, Description: ignoreDescription},
+				{Name: displayPrefix + " " + projectPinWord(project), CommandLine: commandPrefix + " pin " + pinValue, Description: pinDescription},
+				{Name: displayPrefix + " " + projectIgnoreWord(project), CommandLine: commandPrefix + " ignore " + ignoreValue, Description: ignoreDescription},
 				{Name: displayPrefix + " remove", CommandLine: commandPrefix + " remove", Description: "Remove or untrack this project"},
 			},
 		})

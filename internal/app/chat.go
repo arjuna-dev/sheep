@@ -198,6 +198,15 @@ func (a *App) allChats() ([]conversations.Decorated, error) {
 	return decorated, nil
 }
 
+// invalidateChatCache drops the memoized discovery so the next menu build sees
+// settings written during this process. The interactive launcher rebuilds its
+// commands after every command, and a pin taken while it runs must show up
+// immediately rather than at the next start.
+func (a *App) invalidateChatCache() {
+	a.cachedChats = nil
+	a.cachedChatsErr = nil
+}
+
 func (a *App) visibleChats() ([]conversations.Decorated, error) {
 	decorated, err := a.allChats()
 	if err != nil {
@@ -292,6 +301,7 @@ func (a *App) chatSettings(args []string) (string, error) {
 		if _, err := store.SetPinned(selected.Key(), on); err != nil {
 			return "", err
 		}
+		a.invalidateChatCache()
 		return fmt.Sprintf("%s pin %s", selected.DisplayTitle(), toggleWord(on)), nil
 	case "ignore":
 		on, err := parseToggle(value, true)
@@ -301,6 +311,7 @@ func (a *App) chatSettings(args []string) (string, error) {
 		if _, err := store.SetIgnored(selected.Key(), on); err != nil {
 			return "", err
 		}
+		a.invalidateChatCache()
 		return fmt.Sprintf("%s ignore %s", selected.DisplayTitle(), toggleWord(on)), nil
 	case "give", "alias", "rename":
 		alias := value
@@ -313,6 +324,7 @@ func (a *App) chatSettings(args []string) (string, error) {
 		if _, err := store.SetAlias(selected.Key(), alias); err != nil {
 			return "", err
 		}
+		a.invalidateChatCache()
 		return fmt.Sprintf("%s renamed to %s", shortChatID(selected.ID), alias), nil
 	default:
 		return "", fmt.Errorf("unknown chat setting %q; use pin, ignore or alias", args[1])
@@ -424,8 +436,8 @@ func (a *App) checkoutChatCommandChildren() ([]ui.Command, error) {
 					Description: "Continue this conversation in another harness",
 					Children:    harnessCommandChildrenWithPrefixes(displayPrefix+" change-harness", commandPrefix+" change-harness", "Carry the transcript over"),
 				},
-				{Name: displayPrefix + " pin", CommandLine: "/chat-settings " + item.ID + " pin " + chatPinValue(item), Description: chatPinDescription(item)},
-				{Name: displayPrefix + " ignore", CommandLine: "/chat-settings " + item.ID + " ignore " + chatIgnoreValue(item), Description: chatIgnoreDescription(item)},
+				{Name: displayPrefix + " " + chatPinWord(item), CommandLine: "/chat-settings " + item.ID + " pin " + chatPinValue(item), Description: chatPinDescription(item)},
+				{Name: displayPrefix + " " + chatIgnoreWord(item), CommandLine: "/chat-settings " + item.ID + " ignore " + chatIgnoreValue(item), Description: chatIgnoreDescription(item)},
 				{Name: displayPrefix + " alias", CommandLine: "/chat-settings " + item.ID + " alias ", Description: "Give the conversation a display name"},
 			},
 		})
@@ -454,8 +466,8 @@ func (a *App) chatSettingsCommandChildren() ([]ui.Command, error) {
 			CommandLine: commandPrefix,
 			Description: chatMenuDescription(item),
 			Children: []ui.Command{
-				{Name: displayPrefix + " pin " + pinValue, CommandLine: commandPrefix + " pin " + pinValue, Description: pinDescription},
-				{Name: displayPrefix + " ignore " + ignoreValue, CommandLine: commandPrefix + " ignore " + ignoreValue, Description: ignoreDescription},
+				{Name: displayPrefix + " " + chatPinWord(item), CommandLine: commandPrefix + " pin " + pinValue, Description: pinDescription},
+				{Name: displayPrefix + " " + chatIgnoreWord(item), CommandLine: commandPrefix + " ignore " + ignoreValue, Description: ignoreDescription},
 				{Name: displayPrefix + " alias", CommandLine: commandPrefix + " alias ", Description: "Give the conversation a display name"},
 			},
 		})
@@ -465,6 +477,15 @@ func (a *App) chatSettingsCommandChildren() ([]ui.Command, error) {
 
 // The pin and ignore entries are toggles: they offer the action that changes
 // the current state, so the label matches what selecting it will do.
+// chatPinWord labels the entry with the action it performs, so a pinned
+// conversation offers "unpin" rather than a "pin" that silently toggles.
+func chatPinWord(item conversations.Decorated) string {
+	if item.Settings.Pinned {
+		return "unpin"
+	}
+	return "pin"
+}
+
 func chatPinValue(item conversations.Decorated) string {
 	if item.Settings.Pinned {
 		return "off"
@@ -477,6 +498,14 @@ func chatPinDescription(item conversations.Decorated) string {
 		return "Unpin conversation from the top"
 	}
 	return "Pin conversation to the top"
+}
+
+// chatIgnoreWord labels the entry with the action it performs.
+func chatIgnoreWord(item conversations.Decorated) string {
+	if item.Settings.Ignored {
+		return "unignore"
+	}
+	return "ignore"
 }
 
 func chatIgnoreValue(item conversations.Decorated) string {
