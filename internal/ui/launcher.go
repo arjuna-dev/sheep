@@ -22,6 +22,11 @@ type Command struct {
 	// It is useful when a display name contains spaces or is derived from a
 	// project path.
 	CommandLine string
+	// Prefix is contextual qualification shown before Name in a lighter
+	// weight, such as the project a conversation belongs to. It carries less
+	// visual weight than the label it qualifies, so a list of chats reads as
+	// titles first and context second.
+	Prefix string
 }
 
 type Result struct {
@@ -440,7 +445,11 @@ func (m launcherModel) View() string {
 		}
 		for idx, command := range m.filtered[start:end] {
 			absoluteIdx := start + idx
-			line := fmt.Sprintf("%s  %s", command.Name, muted.Render(command.Description))
+			label := command.Name
+			if command.Prefix != "" {
+				label = muted.Render(command.Prefix+":") + " " + label
+			}
+			line := fmt.Sprintf("%s  %s", label, muted.Render(command.Description))
 			if absoluteIdx == m.selected {
 				lines = append(lines, selectedStyle.Render(line))
 				continue

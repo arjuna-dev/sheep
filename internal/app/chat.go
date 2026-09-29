@@ -401,11 +401,14 @@ func (a *App) checkoutChatCommandChildren() ([]ui.Command, error) {
 		harness := displayHarness(string(item.Harness))
 		// The command line uses the stable session id while the menu shows the
 		// human title, so selecting an entry produces a reproducible command.
-		displayPrefix := "/checkout chat " + chatMenuLabel(item)
+		displayPrefix := "/checkout chat " + item.DisplayTitle()
 		commandPrefix := "/checkout chat " + item.ID
 		children = append(children, ui.Command{
 			Name:        displayPrefix,
 			CommandLine: commandPrefix,
+			// The project qualifies the title in a lighter weight instead of
+			// competing with it for attention.
+			Prefix:      chatProjectPrefix(item),
 			Description: chatMenuDescription(item),
 			// One action screen per conversation: resuming and curating it
 			// are the same decision, so pin/ignore/alias sit alongside
@@ -487,15 +490,17 @@ func chatIgnoreDescription(item conversations.Decorated) string {
 	return "Hide conversation from checkout"
 }
 
-// chatMenuLabel names a conversation by its project and then its title, so a
-// list spanning many projects is scannable by where each chat happened.
-func chatMenuLabel(item conversations.Decorated) string {
-	title := item.DisplayTitle()
+// chatProjectPrefix is the project shown ahead of a conversation title. It is
+// empty when the title already names the project, so the list never repeats it.
+func chatProjectPrefix(item conversations.Decorated) string {
 	project := chatProjectName(item)
-	if project == "" || strings.HasPrefix(strings.ToLower(title), strings.ToLower(project)+":") {
-		return title
+	if project == "" {
+		return ""
 	}
-	return project + " / " + title
+	if strings.HasPrefix(strings.ToLower(item.DisplayTitle()), strings.ToLower(project)+":") {
+		return ""
+	}
+	return project
 }
 
 // chatProjectName is the directory the conversation ran in, which is the

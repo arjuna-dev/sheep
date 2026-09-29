@@ -625,7 +625,7 @@ func (m *Manager) MergeActivities(records []activity.Record) error {
 	if err != nil {
 		return err
 	}
-	changed := false
+	changed := collapseDiscoveredSubdirectories(registry.Projects)
 	for _, record := range records {
 		path, ok := normalizedDirectory(record.Path)
 		if !ok {
@@ -634,6 +634,9 @@ func (m *Manager) MergeActivities(records []activity.Record) error {
 		if activity.IsInternalActivityPath(path) {
 			continue
 		}
+		// Agents run from whatever subdirectory suits the task; attribute the
+		// record to the repository so one checkout stays one project.
+		path = projectPathForActivity(path)
 		selectedHarness, err := activity.NormalizeHarness(string(record.Harness))
 		if err != nil || selectedHarness == "" {
 			continue
@@ -1105,11 +1108,172 @@ func canonicalDirectory(value string) (string, error) {
 	return absPath, nil
 }
 
+// collapseDiscoveredSubdirectories folds auto-discovered projects onto the
+// repository that contains them. Earlier versions registered every directory
+// an agent ran in, so a single checkout could appear as heydata, heydata-2,
+// heydata-3 and heydata-4. Only discovered projects are touched: a project the
+// user tracked deliberately keeps its exact path, even inside a repository.
+func collapseDiscoveredSubdirectories(projects map[string]Project) bool {
+	rootOwner := make(map[string]string)
+	for name, project := range projects {
+		if root, ok := repositoryRoot(project.Path); ok && root == filepath.Clean(project.Path) {
+			rootOwner[root] = name
+		}
+	}
+
+	names := make([]string, 0, len(projects))
+	for name := range projects {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+
+	changed := false
+	for _, name := range names {
+		project, ok := projects[name]
+		if !ok || !project.Discovered {
+			continue
+		}
+		root, ok := repositoryRoot(project.Path)
+		if !ok || root == filepath.Clean(project.Path) {
+			continue
+		}
+		owner, ok := rootOwner[root]
+		if !ok {
+			// No entry for the repository root yet, so retarget this one
+			// rather than dropping the activity on the floor.
+			project.Path = root
+			projects[name] = project
+			rootOwner[root] = name
+			changed = true
+			continue
+		}
+		if owner == name {
+			continue
+		}
+		target := projects[owner]
+		if project.LastActivityAt.After(target.LastActivityAt) {
+			target.LastActivityAt = project.LastActivityAt
+			target.LastHarness = project.LastHarness
+			target.ActivitySource = project.ActivitySource
+			target.ActivitySessionID = project.ActivitySessionID
+		}
+		projects[owner] = mergeProjectPreferences(target, project)
+		delete(projects, name)
+		changed = true
+	}
+	if renameCollapsedSurvivors(projects, rootOwner) {
+		changed = true
+	}
+	return changed
+}
+
+// renameCollapsedSurvivors drops the numeric suffix from a discovered project
+// once the duplicates that forced it are gone, so the survivor of heydata..
+// heydata-4 is simply "heydata".
+func renameCollapsedSurvivors(projects map[string]Project, rootOwner map[string]string) bool {
+	owners := make([]string, 0, len(rootOwner))
+	for _, name := range rootOwner {
+		owners = append(owners, name)
+	}
+	sort.Strings(owners)
+
+	changed := false
+	for _, name := range owners {
+		project, ok := projects[name]
+		if !ok || !project.Discovered {
+			continue
+		}
+		preferred := sanitizeName(filepath.Base(project.Path))
+		if preferred == "" || preferred == name {
+			continue
+		}
+		if _, taken := projects[preferred]; taken {
+			continue
+		}
+		delete(projects, name)
+		project.Name = preferred
+		projects[preferred] = project
+		changed = true
+	}
+	return changed
+}
+
 func displayHarness(value string) string {
 	if strings.TrimSpace(value) == "" {
 		return "inherit"
 	}
 	return value
+}
+
+// repositoryRoot returns the git worktree root containing path, walking up the
+// directory tree. It reads .git directly instead of shelling out to git, which
+// keeps a scan of thousands of activity records cheap.
+func repositoryRoot(path string) (string, bool) {
+	current := filepath.Clean(path)
+	home, hasHome := userHomeDirectory()
+	// Vendored and tool-managed trees carry their own repositories. A chat that
+	// happened inside one belongs to whatever contains it, not to the
+	// dependency, so no ancestor of the path may be one of them.
+	if containsExcludedComponent(current, home, hasHome) {
+		return "", false
+	}
+	for {
+		// The home directory is not a project even when it is under version
+		// control, and neither is the filesystem root. Collapsing into either
+		// would swallow every unrelated directory beneath it.
+		if current == string(filepath.Separator) || (hasHome && current == home) {
+			return "", false
+		}
+		if _, err := os.Stat(filepath.Join(current, ".git")); err == nil {
+			// A worktree or submodule uses a .git file rather than a
+			// directory; either way this directory is the root.
+			return current, true
+		}
+		parent := filepath.Dir(current)
+		if parent == current {
+			return "", false
+		}
+		current = parent
+	}
+}
+
+// containsExcludedComponent reports whether any component below the home
+// directory is a vendored or tool-managed tree.
+func containsExcludedComponent(path, home string, hasHome bool) bool {
+	relative := path
+	if hasHome && strings.HasPrefix(path, home+string(filepath.Separator)) {
+		relative = strings.TrimPrefix(path, home+string(filepath.Separator))
+	}
+	for _, component := range strings.Split(filepath.ToSlash(relative), "/") {
+		if component == "" || component == "." {
+			continue
+		}
+		if component == "node_modules" || strings.HasPrefix(component, ".") {
+			return true
+		}
+	}
+	return false
+}
+
+// userHomeDirectory is resolved once; it is a fixed boundary for what may be
+// treated as a project root.
+func userHomeDirectory() (string, bool) {
+	home, err := os.UserHomeDir()
+	if err != nil || strings.TrimSpace(home) == "" {
+		return "", false
+	}
+	return filepath.Clean(home), true
+}
+
+// projectPathForActivity collapses an activity record onto the repository that
+// contains it. Agents are run from whatever subdirectory is convenient, so
+// recording each one as its own project produced entries like heydata-2,
+// heydata-3 and heydata-4 that were all the same checkout.
+func projectPathForActivity(path string) string {
+	if root, ok := repositoryRoot(path); ok {
+		return root
+	}
+	return path
 }
 
 func sanitizeName(value string) string {
