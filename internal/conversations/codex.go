@@ -120,6 +120,7 @@ func (r *codexReader) summarize(path string) (Conversation, bool) {
 	// Prefer the real thread name Codex records in its session index. When it
 	// is present there is no need to scan the body for a title at all, which
 	// is both more accurate and faster than deriving one from the first turn.
+	var firstPrompt string
 	indexedTitle, hasIndexedTitle := r.titles.lookup(id)
 	if hasIndexedTitle {
 		conversation.Title = CleanTitle(indexedTitle)
@@ -148,8 +149,16 @@ func (r *codexReader) summarize(path string) (Conversation, bool) {
 				if record.Type == "compacted" {
 					conversation.Compacted = true
 				}
-				if record.Type == "response_item" && record.Payload.Type == "message" && record.Payload.Role == "user" && conversation.Title == "" {
-					conversation.Title = TitleCandidate(codexText(record.Payload.Content))
+				if record.Type == "response_item" && record.Payload.Type == "message" && record.Payload.Role == "user" {
+					text := codexText(record.Payload.Content)
+					if firstPrompt == "" {
+						// Kept even when it is scaffolding, as the last
+						// resort for an untitled conversation.
+						firstPrompt = text
+					}
+					if conversation.Title == "" {
+						conversation.Title = TitleCandidate(text)
+					}
 				}
 			}
 		}
@@ -164,6 +173,9 @@ func (r *codexReader) summarize(path string) (Conversation, bool) {
 	// compaction properly.
 	if !conversation.Compacted && codexFileHasCompaction(file) {
 		conversation.Compacted = true
+	}
+	if strings.TrimSpace(conversation.Title) == "" {
+		conversation.Title = FallbackTitle(conversation.Path, firstPrompt)
 	}
 	return conversation, true
 }

@@ -9,6 +9,7 @@ package conversations
 
 import (
 	"errors"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -230,6 +231,7 @@ var harnessPreamblePrefixes = []string{
 	"# agents.md instructions",
 	"# claude.md instructions",
 	"you are running as a scheduled",
+	"this is a scheduled",
 	"caveat: the messages below",
 	"<user_instructions>",
 	"this session is being continued from",
@@ -328,6 +330,39 @@ func TitleCandidate(raw string) string {
 		return ""
 	}
 	return CleanTitle(cleaned)
+}
+
+// fallbackExcerptLength is how much of the opening prompt a fallback title
+// keeps. Short enough to stay scannable in a list, long enough to identify the
+// conversation.
+const fallbackExcerptLength = 20
+
+// FallbackTitle builds a title for a conversation the harness never named.
+// It pairs the project directory with the start of the opening prompt, so an
+// untitled chat is still identifiable by where it happened and what it opened
+// with, rather than showing a wall of prompt text.
+func FallbackTitle(path, firstPrompt string) string {
+	project := ""
+	if trimmed := strings.TrimSpace(path); trimmed != "" {
+		project = filepath.Base(filepath.Clean(trimmed))
+		if project == "." || project == string(filepath.Separator) {
+			project = ""
+		}
+	}
+
+	excerpt := strings.Join(strings.Fields(strings.TrimSpace(firstPrompt)), " ")
+	if runes := []rune(excerpt); len(runes) > fallbackExcerptLength {
+		excerpt = strings.TrimRight(string(runes[:fallbackExcerptLength]), " ") + "…"
+	}
+
+	switch {
+	case project != "" && excerpt != "":
+		return project + ": " + excerpt
+	case project != "":
+		return project
+	default:
+		return excerpt
+	}
 }
 
 // CleanTitle collapses a raw first-turn excerpt into a single readable line.

@@ -54,17 +54,18 @@ func (r *claudeReader) List() ([]Conversation, error) {
 }
 
 type claudeRecord struct {
-	Type             string          `json:"type"`
-	SessionID        string          `json:"sessionId"`
-	UUID             string          `json:"uuid"`
-	Cwd              string          `json:"cwd"`
-	Timestamp        string          `json:"timestamp"`
-	IsMeta           bool            `json:"isMeta"`
-	IsSidechain      bool            `json:"isSidechain"`
-	IsCompactSummary bool            `json:"isCompactSummary"`
-	Summary          string          `json:"summary"`
-	Title            string          `json:"title"`
-	Message          json.RawMessage `json:"message"`
+	Type             string `json:"type"`
+	SessionID        string `json:"sessionId"`
+	UUID             string `json:"uuid"`
+	Cwd              string `json:"cwd"`
+	Timestamp        string `json:"timestamp"`
+	IsMeta           bool   `json:"isMeta"`
+	IsSidechain      bool   `json:"isSidechain"`
+	IsCompactSummary bool   `json:"isCompactSummary"`
+	Summary          string `json:"summary"`
+	// Claude writes the generated title as "aiTitle" on an "ai-title" record.
+	Title   string          `json:"aiTitle"`
+	Message json.RawMessage `json:"message"`
 }
 
 // claudeMessage covers both shapes Claude uses: a plain string content for
@@ -126,6 +127,7 @@ func (r *claudeReader) summarize(path string) (Conversation, bool) {
 	scanner := bufio.NewScanner(file)
 	scanner.Buffer(make([]byte, 0, 256*1024), 16*1024*1024)
 	var aiTitle string
+	var firstPrompt string
 	for scanner.Scan() {
 		var record claudeRecord
 		if err := json.Unmarshal(scanner.Bytes(), &record); err != nil {
@@ -157,14 +159,26 @@ func (r *claudeReader) summarize(path string) (Conversation, bool) {
 				conversation.Compacted = true
 			}
 			conversation.MessageCount++
-			if conversation.Title == "" && record.Type == "user" {
+			if record.Type == "user" {
 				_, text := claudeMessageText(record.Message)
-				conversation.Title = TitleCandidate(text)
+				if firstPrompt == "" {
+					// Kept even when it is scaffolding: it is the last resort
+					// for a conversation the harness never titled.
+					firstPrompt = text
+				}
+				if conversation.Title == "" {
+					conversation.Title = TitleCandidate(text)
+				}
 			}
 		}
 	}
+	// Claude's own generated title wins when present; it is the same label the
+	// user sees inside Claude.
 	if aiTitle != "" {
 		conversation.Title = CleanTitle(aiTitle)
+	}
+	if strings.TrimSpace(conversation.Title) == "" {
+		conversation.Title = FallbackTitle(conversation.Path, firstPrompt)
 	}
 	if conversation.MessageCount == 0 {
 		return Conversation{}, false

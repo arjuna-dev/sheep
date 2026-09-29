@@ -749,7 +749,7 @@ func checkoutCommandChildren(projectList []projects.Project, fallback string) []
 		children = append(children, ui.Command{
 			Name:        displayPrefix,
 			CommandLine: commandPrefix,
-			Description: fmt.Sprintf("%s (%s%s)", project.Path, lastUsed, projectStatusSuffix(project)),
+			Description: fmt.Sprintf("%s%s — %s", lastUsed, projectStatusSuffix(project), project.Path),
 			// One action screen per project, mirroring the chat menu: pin,
 			// ignore and alias are reachable where the project is chosen.
 			Children: []ui.Command{

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -400,7 +401,7 @@ func (a *App) checkoutChatCommandChildren() ([]ui.Command, error) {
 		harness := displayHarness(string(item.Harness))
 		// The command line uses the stable session id while the menu shows the
 		// human title, so selecting an entry produces a reproducible command.
-		displayPrefix := "/checkout chat " + item.DisplayTitle()
+		displayPrefix := "/checkout chat " + chatMenuLabel(item)
 		commandPrefix := "/checkout chat " + item.ID
 		children = append(children, ui.Command{
 			Name:        displayPrefix,
@@ -484,6 +485,31 @@ func chatIgnoreDescription(item conversations.Decorated) string {
 		return "Show conversation in checkout"
 	}
 	return "Hide conversation from checkout"
+}
+
+// chatMenuLabel names a conversation by its project and then its title, so a
+// list spanning many projects is scannable by where each chat happened.
+func chatMenuLabel(item conversations.Decorated) string {
+	title := item.DisplayTitle()
+	project := chatProjectName(item)
+	if project == "" || strings.HasPrefix(strings.ToLower(title), strings.ToLower(project)+":") {
+		return title
+	}
+	return project + " / " + title
+}
+
+// chatProjectName is the directory the conversation ran in, which is the
+// closest thing a chat has to a project name.
+func chatProjectName(item conversations.Decorated) string {
+	path := strings.TrimSpace(item.Path)
+	if path == "" {
+		return ""
+	}
+	base := filepath.Base(filepath.Clean(path))
+	if base == "." || base == string(filepath.Separator) {
+		return ""
+	}
+	return base
 }
 
 func chatMenuDescription(item conversations.Decorated) string {
