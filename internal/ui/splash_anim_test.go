@@ -69,7 +69,7 @@ func TestSplashHiddenOnTinyTerminal(t *testing.T) {
 	}
 
 	tiny, _ := model.Update(tea.WindowSizeMsg{Width: 40, Height: 24})
-	if art := tiny.(launcherModel).splashView(); art != nil {
+	if art := tiny.(launcherModel).splashView(promptBodyLines); art != nil {
 		t.Errorf("tiny terminal rendered %d lines of art, want none", len(art))
 	}
 	if view := tiny.(launcherModel).View(); !strings.Contains(view, "sheep") {
@@ -88,7 +88,7 @@ func TestSplashScalesToFitTerminal(t *testing.T) {
 
 	// A common full-screen size: shorter than the 50-row artwork.
 	sized, _ := model.Update(tea.WindowSizeMsg{Width: 200, Height: 50})
-	art := sized.(launcherModel).splashView()
+	art := sized.(launcherModel).splashView(promptBodyLines)
 	if len(art) == 0 {
 		t.Fatal("no art on a 200x50 terminal; the animation should scale to fit")
 	}
@@ -112,11 +112,15 @@ func TestSplashFrameHeightIsStable(t *testing.T) {
 	sized, _ := model.Update(tea.WindowSizeMsg{Width: 200, Height: 50})
 	current := sized.(launcherModel)
 
-	want := len(current.splashView())
+	want := len(current.splashView(promptBodyLines))
 	for i := range current.splashFrames {
 		current.splashFrame = i
-		if got := len(current.splashView()); got != want {
+		if got := len(current.splashView(promptBodyLines)); got != want {
 			t.Fatalf("frame %d height = %d, want %d", i, got, want)
 		}
 	}
 }
+
+// promptBodyLines is what the prompt and command list occupy in the tests
+// below; View measures this for real.
+const promptBodyLines = 18

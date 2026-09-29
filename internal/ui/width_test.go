@@ -85,3 +85,56 @@ func TestFooterHintShrinksOnNarrowTerminals(t *testing.T) {
 		t.Error("wide terminal should get the full hint")
 	}
 }
+
+// Without the alternate screen the terminal scrolls whatever does not fit, so
+// a view taller than the window drags the prompt up and strands typed text in
+// the scrollback. The splash must therefore never claim more rows than are
+// left once the prompt and list have taken theirs.
+func TestViewNeverExceedsTerminalHeight(t *testing.T) {
+	sizes := [][2]int{{80, 24}, {80, 30}, {80, 40}, {80, 50}, {100, 60}, {120, 30}, {200, 80}}
+	for _, size := range sizes {
+		width, height := size[0], size[1]
+		m := newLauncherModel(Commands())
+		next, _ := m.Update(tea.WindowSizeMsg{Width: width, Height: height})
+		lm := next.(launcherModel)
+		lm.splashPlaying = true
+		if got := len(strings.Split(lm.View(), "\n")); got > height {
+			t.Errorf("%dx%d: view is %d rows, %d too tall", width, height, got, got-height)
+		}
+	}
+}
+
+// The prompt has to stay directly under the title; the splash sitting above it
+// must not push them apart.
+func TestPromptStaysUnderTheTitle(t *testing.T) {
+	m := newLauncherModel(Commands())
+	next, _ := m.Update(tea.WindowSizeMsg{Width: 80, Height: 50})
+	lm := next.(launcherModel)
+	lm.splashPlaying = true
+	lm = typeText(lm, "magpie")
+
+	rows := strings.Split(lm.View(), "\n")
+	title, typed := -1, -1
+	for i, row := range rows {
+		if title < 0 && strings.Contains(row, "sheep") {
+			title = i
+		}
+		if typed < 0 && strings.Contains(row, "magpie") {
+			typed = i
+		}
+	}
+	if title < 0 || typed < 0 {
+		t.Fatalf("title row %d, typed row %d", title, typed)
+	}
+	if gap := typed - title; gap != 2 {
+		t.Errorf("typed text sits %d rows below the title, want 2", gap)
+	}
+}
+
+// renderedRows must count wrapped and multi-line blocks, or the splash budget
+// is computed from too small a number.
+func TestRenderedRowsCountsMultiLineBlocks(t *testing.T) {
+	if got := renderedRows([]string{"a", "b\nc", ""}); got != 4 {
+		t.Errorf("renderedRows = %d, want 4", got)
+	}
+}

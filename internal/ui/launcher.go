@@ -157,7 +157,11 @@ type launcherModel struct {
 }
 
 // minPromptLines is the room the prompt and command list need below the
-// splash artwork before the animation is worth showing.
+// splash artwork before the animation is worth showing. It is a floor for the
+// "is there space at all" check; the actual reservation is measured, because
+// guessing it too low makes the whole view taller than the terminal. Without
+// the alternate screen the terminal then scrolls to fit, which drags the
+// prompt out of position and leaves typed text sitting in the scrollback.
 const minPromptLines = 12
 
 // Below this size the figure loses too much detail to be worth drawing.
@@ -529,29 +533,47 @@ func shouldAutocomplete(line string, filtered []Command, selected int) bool {
 // terminal has above the prompt. The artwork is 50x90; rather than hiding it
 // on terminals smaller than that, it is sampled down to fit, and only dropped
 // when the remaining space is too small for the figure to read at all.
-func (m launcherModel) splashView() []string {
+func (m launcherModel) splashView(bodyLines int) []string {
 	if len(m.splashFrames) == 0 || m.width == 0 {
 		return nil
 	}
 
+	// Rows available to this block in total, including the blank separator
+	// line appended below. Reserve what the prompt and list actually occupy
+	// rather than an estimate.
 	maxRows := m.splashHeight
 	if m.height > 0 {
-		maxRows = m.height - minPromptLines
+		maxRows = m.height - bodyLines
 	}
 	maxCols := m.width
-	if maxRows < minSplashRows || maxCols < minSplashCols {
+	if maxRows-1 < minSplashRows || maxCols < minSplashCols {
 		return nil
 	}
 
-	frame := splash.Scale(m.splashFrames[m.splashFrame], maxRows, maxCols)
+	// One row of the budget goes to the separator, so the artwork itself gets
+	// the rest. Without this the block returns one line more than it was
+	// given and the whole view outgrows the terminal.
+	artRows := maxRows - 1
+
+	frame := splash.Scale(m.splashFrames[m.splashFrame], artRows, maxCols)
 
 	// Every frame is padded to one fixed height so advancing frames never
 	// shifts the prompt below.
 	height := m.splashHeight
-	if height > maxRows {
-		height = maxRows
+	if height > artRows {
+		height = artRows
 	}
 	return append(splash.Pad(frame, m.width, height), "")
+}
+
+// renderedRows counts the terminal rows a set of view blocks occupies. Entries
+// may themselves span several lines, so counting the slice is not enough.
+func renderedRows(blocks []string) int {
+	rows := 0
+	for _, block := range blocks {
+		rows += strings.Count(block, "\n") + 1
+	}
+	return rows
 }
 
 // labelIndent gives every row a margin so the list reads with some air rather
@@ -594,33 +616,30 @@ func (m launcherModel) View() string {
 	selectedStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("#2563EB")).Bold(true)
 	muted := lipgloss.NewStyle().Foreground(lipgloss.Color("245"))
 
-	lines := []string{}
-	// The animation sits above the prompt and occupies a fixed-height block,
-	// so the input never jumps as frames advance.
-	if art := m.splashView(); len(art) > 0 {
-		lines = append(lines, art...)
-	}
-	lines = append(lines,
+	// The prompt and list are built first so the animation can be given the
+	// rows that are genuinely left over. Sizing the art from an estimate made
+	// the view taller than the terminal.
+	body := []string{
 		title,
 		"",
 		m.input.View(),
 		"",
-	)
+	}
 
 	if m.hideCommands() {
 		hint := "Press Enter to ask sheep. Ctrl+J adds a new line."
 		if m.searching() {
 			hint = "Type to search. Esc goes back."
 		}
-		lines = append(lines, labelIndent+muted.Render(hint))
+		body = append(body, labelIndent+muted.Render(hint))
 	} else if len(m.filtered) == 0 {
-		lines = append(lines, labelIndent+muted.Render("No matching commands"))
+		body = append(body, labelIndent+muted.Render("No matching commands"))
 	} else {
 		limit := min(len(m.filtered), visibleCommandLimit)
 		start := min(m.offset, max(0, len(m.filtered)-limit))
 		end := min(len(m.filtered), start+limit)
 		if start > 0 {
-			lines = append(lines, labelIndent+muted.Render(fmt.Sprintf("↑ %d more", start)))
+			body = append(body, labelIndent+muted.Render(fmt.Sprintf("↑ %d more", start)))
 		}
 		for idx, command := range m.filtered[start:end] {
 			absoluteIdx := start + idx
@@ -629,15 +648,23 @@ func (m launcherModel) View() string {
 				nameStyle = selectedStyle
 			}
 			line := fmt.Sprintf("%s  %s", renderCommandLabel(command, nameStyle, muted), muted.Render(command.Description))
-			lines = append(lines, line)
+			body = append(body, line)
 		}
 		if end < len(m.filtered) {
-			lines = append(lines, labelIndent+muted.Render(fmt.Sprintf("↓ %d more", len(m.filtered)-end)))
+			body = append(body, labelIndent+muted.Render(fmt.Sprintf("↓ %d more", len(m.filtered)-end)))
 		}
 	}
 
-	lines = append(lines, "", hint)
-	return strings.Join(lines, "\n")
+	body = append(body, "", hint)
+	// Now that the body is known, give the animation only what is left. The
+	// count must be of rendered rows, not slice entries: the prompt is a
+	// multi-line block, so len(body) undercounts it and the art then claims
+	// rows the prompt is already using.
+	if art := m.splashView(renderedRows(body)); len(art) > 0 {
+		body = append(art, body...)
+	}
+
+	return strings.Join(body, "\n")
 }
 
 func (m launcherModel) filterCommands(input string) []Command {
