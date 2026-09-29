@@ -750,6 +750,7 @@ func checkoutCommandChildren(projectList []projects.Project, fallback string) []
 			Name:        displayPrefix,
 			CommandLine: commandPrefix,
 			Marker:      projectPinMarker(project),
+			PrefixAfter: "/checkout project",
 			Description: fmt.Sprintf("%s%s — %s", lastUsed, projectStatusSuffix(project), project.Path),
 			// One action screen per project, mirroring the chat menu: pin,
 			// ignore and alias are reachable where the project is chosen.

@@ -22,9 +22,9 @@ func TestRenderCommandLabelStylesSegmentsSeparately(t *testing.T) {
 		Name:        "/checkout chat Head-and-neck placeholder",
 		Prefix:      "heydata",
 		PrefixAfter: "/checkout chat",
-	}, name, muted, false)
+	}, name, muted)
 
-	if want := name.Render("/checkout chat") + " " + muted.Render("heydata:") + " " + name.Render("Head-and-neck placeholder"); got != want {
+	if want := labelIndent + name.Render("/checkout chat") + " " + muted.Render("heydata:") + " " + name.Render("Head-and-neck placeholder"); got != want {
 		t.Errorf("label =\n%q\nwant\n%q", got, want)
 	}
 }
@@ -37,7 +37,7 @@ func TestRenderCommandLabelKeepsPrefixMutedWhenSelected(t *testing.T) {
 		Name:        "/checkout chat Some title",
 		Prefix:      "heydata",
 		PrefixAfter: "/checkout chat",
-	}, name, muted, false)
+	}, name, muted)
 
 	if !strings.Contains(got, muted.Render("heydata:")) {
 		t.Errorf("selected row lost the muted prefix: %q", got)
@@ -47,8 +47,8 @@ func TestRenderCommandLabelKeepsPrefixMutedWhenSelected(t *testing.T) {
 // A command with no qualification renders as a single styled label.
 func TestRenderCommandLabelWithoutPrefix(t *testing.T) {
 	name, muted := styles()
-	got := renderCommandLabel(Command{Name: "/checkout chat Astra research"}, name, muted, false)
-	if want := name.Render("/checkout chat Astra research"); got != want {
+	got := renderCommandLabel(Command{Name: "/checkout chat Astra research"}, name, muted)
+	if want := labelIndent + name.Render("/checkout chat Astra research"); got != want {
 		t.Errorf("label = %q, want %q", got, want)
 	}
 }
@@ -56,48 +56,38 @@ func TestRenderCommandLabelWithoutPrefix(t *testing.T) {
 // Without a usable split point the qualification leads rather than being lost.
 func TestRenderCommandLabelFallsBackToLeadingPrefix(t *testing.T) {
 	name, muted := styles()
-	got := renderCommandLabel(Command{Name: "something else", Prefix: "heydata", PrefixAfter: "/checkout chat"}, name, muted, false)
-	if want := muted.Render("heydata:") + " " + name.Render("something else"); got != want {
+	got := renderCommandLabel(Command{Name: "something else", Prefix: "heydata", PrefixAfter: "/checkout chat"}, name, muted)
+	if want := labelIndent + muted.Render("heydata:") + " " + name.Render("something else"); got != want {
 		t.Errorf("label = %q, want %q", got, want)
 	}
 }
 
-// A pinned row is marked with a star ahead of everything else, so pins form a
-// column that can be scanned without reading the labels.
-func TestRenderCommandLabelLeadsWithMarker(t *testing.T) {
+// The star marks the chat itself, so it sits against the title rather than
+// in a column of its own.
+func TestRenderCommandLabelMarksTheName(t *testing.T) {
 	name, muted := styles()
 	got := renderCommandLabel(Command{
 		Name:        "/checkout chat Some title",
 		Prefix:      "heydata",
 		PrefixAfter: "/checkout chat",
 		Marker:      "*",
-	}, name, muted, true)
+	}, name, muted)
 
-	if want := name.Render("*") + " " + name.Render("/checkout chat") + " " + muted.Render("heydata:") + " " + name.Render("Some title"); got != want {
+	if want := labelIndent + name.Render("/checkout chat") + " " + muted.Render("heydata:") + " " + name.Render("*Some title"); got != want {
 		t.Errorf("label =\n%q\nwant\n%q", got, want)
 	}
 }
 
-// Unmarked rows indent by the marker width so they line up with marked ones.
-func TestRenderCommandLabelReservesMarkerColumn(t *testing.T) {
+// An unqualified entry marks its name too, after the command word.
+func TestRenderCommandLabelMarksNameWithoutPrefix(t *testing.T) {
 	name, muted := styles()
-	marked := renderCommandLabel(Command{Name: "/checkout project sheep", Marker: "*"}, name, muted, true)
-	plain := renderCommandLabel(Command{Name: "/checkout project declaw"}, name, muted, true)
+	got := renderCommandLabel(Command{
+		Name:        "/checkout project sheep",
+		PrefixAfter: "/checkout project",
+		Marker:      "*",
+	}, name, muted)
 
-	if !strings.HasPrefix(plain, "  ") {
-		t.Errorf("unmarked row should reserve the marker column: %q", plain)
-	}
-	if want := lipgloss.Width(marked) - lipgloss.Width(name.Render("sheep")); lipgloss.Width(plain)-lipgloss.Width(name.Render("declaw")) != want {
-		t.Errorf("marked and unmarked rows should align: %q vs %q", marked, plain)
-	}
-}
-
-// Nothing is reserved when no row in view carries a mark, so an unpinned list
-// is not indented for a column it never uses.
-func TestRenderCommandLabelWithoutReservation(t *testing.T) {
-	name, muted := styles()
-	got := renderCommandLabel(Command{Name: "/checkout project declaw"}, name, muted, false)
-	if want := name.Render("/checkout project declaw"); got != want {
+	if want := labelIndent + name.Render("/checkout project") + " " + name.Render("*sheep"); got != want {
 		t.Errorf("label = %q, want %q", got, want)
 	}
 }

@@ -53,3 +53,28 @@ func TestIsOneOffWorkspacePathExcludesOtherPaths(t *testing.T) {
 		}
 	}
 }
+
+// Renaming the binary did not move the data already on disk, so scheduled run
+// slots left under the former support directory are still not projects.
+func TestIsInternalActivityPathCoversFormerSupportDirectory(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	// The temp dir is reached through a symlink on macOS and the resolved form
+	// is what the path check compares against.
+	resolved, err := filepath.EvalSymlinks(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	support := filepath.Join(resolved, "Library", "Application Support")
+
+	for _, own := range []string{"sheep", "declaw"} {
+		slot := filepath.Join(support, own, "support", "runs", "recurring", "pm-daily-review", "2026-09-18", "0900")
+		mkdirs(t, slot, filepath.Join(support, own, "ai-agent"))
+		if !IsInternalActivityPath(slot) {
+			t.Errorf("%s run slot should be internal: %s", own, slot)
+		}
+		if agent := filepath.Join(support, own, "ai-agent"); !IsInternalActivityPath(agent) {
+			t.Errorf("%s ai-agent should be internal", own)
+		}
+	}
+}

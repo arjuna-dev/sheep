@@ -83,17 +83,26 @@ func isInternalActivityPath(path string) bool {
 		filepath.Join(applicationSupport, "com.hermes.agent"),
 		filepath.Join(applicationSupport, "Pi"),
 		filepath.Join(applicationSupport, "pi"),
-		filepath.Join(applicationSupport, "sheep", "ai-agent"),
-		filepath.Join(applicationSupport, "sheep", "support", "runs"),
+	}
+	// Both the current and former support directory names are matched: a
+	// rename does not move the data already on disk, and scheduled run slots
+	// left under the old name are still not projects.
+	for _, own := range []string{"sheep", "declaw"} {
+		internalRoots = append(internalRoots,
+			filepath.Join(applicationSupport, own, "ai-agent"),
+			filepath.Join(applicationSupport, own, "support", "runs"),
+		)
 	}
 	for _, root := range internalRoots {
 		if pathWithin(path, filepath.ToSlash(filepath.Clean(root))) {
 			return true
 		}
 	}
-	projectsRoot := filepath.Join(applicationSupport, "sheep", "projects")
-	if pathWithin(path, filepath.ToSlash(filepath.Clean(projectsRoot))) && hasPathComponent(path, "WORKSPACE") {
-		return true
+	for _, own := range []string{"sheep", "declaw"} {
+		projectsRoot := filepath.Join(applicationSupport, own, "projects")
+		if pathWithin(path, filepath.ToSlash(filepath.Clean(projectsRoot))) && hasPathComponent(path, "WORKSPACE") {
+			return true
+		}
 	}
 	return false
 }

@@ -29,9 +29,9 @@ type Command struct {
 	// PrefixAfter is the leading part of Name that Prefix follows, typically
 	// the command itself. Empty means Prefix leads the whole label.
 	PrefixAfter string
-	// Marker is a short status mark shown before everything else, such as the
-	// star on a pinned entry. It leads the row so marks line up in a column
-	// and can be scanned without reading the labels.
+	// Marker is a short status mark attached to the name itself, such as the
+	// star on a pinned entry. It sits with the thing it describes rather than
+	// in a column of its own.
 	Marker string
 }
 
@@ -411,33 +411,33 @@ func (m launcherModel) splashView() []string {
 	return append(splash.Pad(frame, m.width, height), "")
 }
 
-// markerColumn is the width reserved for a row's status mark.
-const markerColumn = "*"
+// labelIndent gives every row a margin so the list reads with some air rather
+// than starting hard against the terminal edge.
+const labelIndent = "  "
 
 // renderCommandLabel styles a command label so the command and its title share
 // one weight while contextual qualification recedes. Styling each segment
 // separately keeps the muted prefix muted even on the selected row, which a
 // single Render over the whole line would override.
-func renderCommandLabel(command Command, nameStyle, mutedStyle lipgloss.Style, reserveMarker bool) string {
-	marker := ""
-	switch {
-	case command.Marker != "":
-		marker = nameStyle.Render(command.Marker) + " "
-	case reserveMarker:
-		// Hold the column open so marked and unmarked rows start at the same
-		// offset and the marks form a scannable column.
-		marker = strings.Repeat(" ", lipgloss.Width(markerColumn)+1)
-	}
+func renderCommandLabel(command Command, nameStyle, mutedStyle lipgloss.Style) string {
+	marker := command.Marker
 	if command.Prefix == "" {
-		return marker + nameStyle.Render(command.Name)
+		// The mark belongs to the name, not the command that precedes it, so
+		// it is inserted after the command word when there is one.
+		if command.PrefixAfter != "" {
+			if head, rest, found := strings.Cut(command.Name, command.PrefixAfter); found && head == "" {
+				return labelIndent + nameStyle.Render(command.PrefixAfter) + " " + nameStyle.Render(marker+strings.TrimSpace(rest))
+			}
+		}
+		return labelIndent + nameStyle.Render(marker+command.Name)
 	}
 	prefix := mutedStyle.Render(command.Prefix + ":")
 	head, rest, found := strings.Cut(command.Name, command.PrefixAfter)
 	if command.PrefixAfter == "" || !found || head != "" {
 		// Without a usable split point the qualification leads the label.
-		return marker + prefix + " " + nameStyle.Render(command.Name)
+		return labelIndent + prefix + " " + nameStyle.Render(marker+command.Name)
 	}
-	return marker + nameStyle.Render(command.PrefixAfter) + " " + prefix + " " + nameStyle.Render(strings.TrimSpace(rest))
+	return labelIndent + nameStyle.Render(command.PrefixAfter) + " " + prefix + " " + nameStyle.Render(marker+strings.TrimSpace(rest))
 }
 
 func (m launcherModel) View() string {
@@ -468,24 +468,15 @@ func (m launcherModel) View() string {
 	)
 
 	if m.hideCommands() {
-		lines = append(lines, muted.Render("Press Enter to ask sheep. Ctrl+J adds a new line."))
+		lines = append(lines, labelIndent+muted.Render("Press Enter to ask sheep. Ctrl+J adds a new line."))
 	} else if len(m.filtered) == 0 {
-		lines = append(lines, muted.Render("No matching commands"))
+		lines = append(lines, labelIndent+muted.Render("No matching commands"))
 	} else {
-		// A marked row indents every row in the group, so the column is only
-		// reserved when something in view actually carries a mark.
-		reserveMarker := false
-		for _, command := range m.filtered {
-			if command.Marker != "" {
-				reserveMarker = true
-				break
-			}
-		}
 		limit := min(len(m.filtered), visibleCommandLimit)
 		start := min(m.offset, max(0, len(m.filtered)-limit))
 		end := min(len(m.filtered), start+limit)
 		if start > 0 {
-			lines = append(lines, muted.Render(fmt.Sprintf("↑ %d more", start)))
+			lines = append(lines, labelIndent+muted.Render(fmt.Sprintf("↑ %d more", start)))
 		}
 		for idx, command := range m.filtered[start:end] {
 			absoluteIdx := start + idx
@@ -493,11 +484,11 @@ func (m launcherModel) View() string {
 			if absoluteIdx == m.selected {
 				nameStyle = selectedStyle
 			}
-			line := fmt.Sprintf("%s  %s", renderCommandLabel(command, nameStyle, muted, reserveMarker), muted.Render(command.Description))
+			line := fmt.Sprintf("%s  %s", renderCommandLabel(command, nameStyle, muted), muted.Render(command.Description))
 			lines = append(lines, line)
 		}
 		if end < len(m.filtered) {
-			lines = append(lines, muted.Render(fmt.Sprintf("↓ %d more", len(m.filtered)-end)))
+			lines = append(lines, labelIndent+muted.Render(fmt.Sprintf("↓ %d more", len(m.filtered)-end)))
 		}
 	}
 
