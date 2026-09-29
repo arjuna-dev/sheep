@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/arjuna-dev/sheep/internal/activity"
@@ -31,6 +32,11 @@ type App struct {
 	// the launcher needs the list more than once.
 	cachedChats    []conversations.Decorated
 	cachedChatsErr error
+
+	// The launcher refreshes activity off the critical path; these guard the
+	// single background scan per invocation.
+	refreshOnce sync.Once
+	refreshDone chan struct{}
 }
 
 func New() (*App, error) {
@@ -134,6 +140,12 @@ func (a *App) runInteractive() int {
 				createArgs = append(createArgs, "--harness", defaultHarness)
 			}
 			fields = createArgs
+		}
+
+		// "add-as-project" is the launcher-facing name for "track"; the
+		// original stays a working alias for existing agent scripts.
+		if fields[0] == "add-as-project" {
+			fields[0] = "track"
 		}
 
 		if fields[0] == "track" && len(fields) <= 2 {
@@ -303,7 +315,7 @@ func (a *App) execute(args []string) (string, error) {
 		return a.help(), nil
 	case "create":
 		return a.projects.Create(args[1:])
-	case "track":
+	case "track", "add-as-project":
 		return a.projects.Track(args[1:])
 	case "checkout":
 		return a.checkout(args[1:])
@@ -383,6 +395,27 @@ func (a *App) aiAgent(args []string) (string, error) {
 
 func sheepAgentWorkspace() (string, error) {
 	return paths.AgentWorkspaceDir()
+}
+
+// startBackgroundRefresh kicks off a scan without blocking the caller. Results
+// land in the registry for the next launch; the current one stays responsive.
+func (a *App) startBackgroundRefresh() {
+	a.refreshOnce.Do(func() {
+		a.refreshDone = make(chan struct{})
+		go func() {
+			defer close(a.refreshDone)
+			_ = a.refreshActivity()
+		}()
+	})
+}
+
+// awaitBackgroundRefresh blocks until an in-flight scan finishes, for commands
+// that must not miss activity written moments ago.
+func (a *App) awaitBackgroundRefresh() {
+	if a.refreshDone == nil {
+		return
+	}
+	<-a.refreshDone
 }
 
 func (a *App) refreshActivity() error {
@@ -533,9 +566,11 @@ func (a *App) settingsCommand(args []string) (string, error) {
 }
 
 func (a *App) interactiveCommands() ([]ui.Command, error) {
-	if err := a.refreshActivity(); err != nil {
-		return nil, err
-	}
+	// The launcher paints from the registry as it stands and refreshes in the
+	// background: a full harness scan takes long enough to be felt on every
+	// keystroke-to-menu, and the stored list is already correct for everything
+	// except activity that landed since the last run.
+	a.startBackgroundRefresh()
 	commands := ui.Commands()
 
 	projectSettingsProjects, err := a.projects.RecentProjects()
@@ -909,6 +944,9 @@ func (a *App) checkoutProject(args []string) (string, error) {
 	if len(args) > 3 {
 		return "", fmt.Errorf("usage: sheep checkout <project> [continue|change-harness <harness>]")
 	}
+	// Opening a project acts on the result, so wait for any background scan
+	// rather than resolving against a stale registry.
+	a.awaitBackgroundRefresh()
 	if err := a.refreshActivity(); err != nil {
 		return "", err
 	}

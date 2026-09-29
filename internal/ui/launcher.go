@@ -31,10 +31,11 @@ const visibleCommandLimit = 12
 
 func Commands() []Command {
 	return []Command{
-		{Name: "/checkout", Description: "Open a recent project with its last used harness"},
+		{Name: "/checkout project", Description: "Open a recent project with its last used harness"},
+		{Name: "/checkout chat", Description: "Resume a recent conversation from any harness"},
 		{Name: "/schedule", Description: "Schedule commands and installed jobs", Children: ScheduleCommands()},
 		{Name: "/create", Description: "Create an empty project in the current directory"},
-		{Name: "/track", Description: "Track the current directory after confirmation"},
+		{Name: "/add-as-project", Description: "Track the current directory after confirmation"},
 		{Name: "/project-settings", Description: "Manage per-project settings"},
 		{Name: "/chat-settings", Description: "Pin, ignore or rename conversations"},
 		{Name: "/settings", Description: "Show or change sheep settings", Children: SettingsCommands()},

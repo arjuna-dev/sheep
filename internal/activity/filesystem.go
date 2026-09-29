@@ -58,6 +58,8 @@ func discoverFilesystemRoot(root string, harness Harness, sourceName string) ([]
 		return discoverRecentCodexSessionRoot(root, harness, sourceName)
 	}
 	filesSeen := 0
+	cache := defaultScanCache()
+	seen := map[string]bool{}
 	err = filepath.WalkDir(root, func(path string, entry os.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return nil
@@ -79,15 +81,24 @@ func discoverFilesystemRoot(root string, harness Harness, sourceName string) ([]
 		if err != nil || fileInfo.Size() > 32*1024*1024 {
 			return nil
 		}
+		seen[cacheKey(path, sourceName)] = true
+		// Session files are immutable once written, so an unchanged
+		// mtime/size means the parsed result is still valid.
+		if cached, ok := cache.lookup(path, sourceName, fileInfo); ok {
+			records = append(records, cached...)
+			return nil
+		}
 		fileRecords, err := recordsFromJSONFile(path, harness, sourceName, fileInfo.ModTime())
 		if err == nil {
 			records = append(records, fileRecords...)
+			cache.store(path, sourceName, fileInfo, fileRecords)
 		}
 		return nil
 	})
 	if err == io.EOF {
 		err = nil
 	}
+	cache.flushScope(seen)
 	return records, err
 }
 

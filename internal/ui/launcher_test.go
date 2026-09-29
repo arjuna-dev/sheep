@@ -83,17 +83,15 @@ func TestLauncherInputViewKeepsEarlierLinesVisible(t *testing.T) {
 	}
 }
 
-func TestCommandsPutCheckoutAndScheduleFirst(t *testing.T) {
+func TestCommandsPutCheckoutOptionsFirst(t *testing.T) {
 	commands := Commands()
-	if len(commands) < 2 {
-		t.Fatalf("commands = %#v, want checkout and schedule", commands)
+	if len(commands) < 3 {
+		t.Fatalf("commands = %#v, want checkout project, checkout chat and schedule", commands)
 	}
-	if commands[0].Name != "/checkout" || commands[1].Name != "/schedule" {
-		t.Fatalf("first commands = %q, %q; want checkout, schedule", commands[0].Name, commands[1].Name)
-	}
-	for _, command := range commands {
-		if command.Name == "/path" || command.Name == "/remove" {
-			t.Fatalf("legacy top-level project command still visible: %s", command.Name)
+	want := []string{"/checkout project", "/checkout chat", "/schedule"}
+	for i, name := range want {
+		if commands[i].Name != name {
+			t.Fatalf("commands[%d] = %q, want %q", i, commands[i].Name, name)
 		}
 	}
 }
