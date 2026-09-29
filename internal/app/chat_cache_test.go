@@ -72,3 +72,36 @@ func TestPinWordFollowsState(t *testing.T) {
 		t.Errorf("ignored project word = %q, want unignore", got)
 	}
 }
+
+// The launcher cap predates search: with a filterable prompt a low cap hides
+// conversations whose titles the user is actively typing. It must stay well
+// above the handful that fits on screen.
+func TestLauncherChatLimitLeavesRoomForSearch(t *testing.T) {
+	if launcherChatLimit < 200 {
+		t.Fatalf("launcherChatLimit = %d, too low to search a real history", launcherChatLimit)
+	}
+}
+
+// Every discovered conversation should reach the menu, so searching finds the
+// same set the CLI lists.
+func TestCheckoutChatMenuCoversVisibleChats(t *testing.T) {
+	a, err := New()
+	if err != nil {
+		t.Skip(err)
+	}
+	visible, err := a.visibleChats()
+	if err != nil {
+		t.Skip(err)
+	}
+	children, err := a.checkoutChatCommandChildren()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := len(visible)
+	if want > launcherChatLimit {
+		want = launcherChatLimit
+	}
+	if len(children) != want {
+		t.Errorf("menu offered %d of %d conversations", len(children), want)
+	}
+}

@@ -398,9 +398,12 @@ func toggleWord(on bool) string {
 	return "off"
 }
 
-// launcherChatLimit bounds how many conversations appear in the interactive
-// launcher. The list is navigated with arrow keys, so it must stay shallow.
-const launcherChatLimit = 15
+// launcherChatLimit bounds how many conversations the launcher offers. The cap
+// exists because the menu was navigated only with arrow keys; now that the
+// prompt searches the list, a low cap hides conversations the user is typing
+// the title of. It stays generous rather than unbounded so building the menu
+// cannot become the slow part of startup.
+const launcherChatLimit = 500
 
 // checkoutChatCommandChildren builds the `/checkout chat` submenu: one entry per
 // recent conversation, each offering continue or change-harness.
