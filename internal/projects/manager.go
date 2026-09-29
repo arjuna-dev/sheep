@@ -640,7 +640,7 @@ func (m *Manager) MergeActivities(records []activity.Record) error {
 		}
 		name, project, found := findProjectByPath(registry.Projects, path)
 		if record.SessionID != "" {
-			sessionName, sessionProject, sessionFound := findProjectByActivitySession(registry.Projects, record.SessionID)
+			sessionName, sessionProject, sessionFound := findProjectByActivitySession(registry.Projects, record.SessionID, path)
 			if sessionFound && (!found || sessionName != name) {
 				if !found || isStaleGeneratedProject(sessionProject) {
 					if found {
@@ -975,17 +975,41 @@ func findProjectByPath(registry map[string]Project, path string) (string, Projec
 	return "", Project{}, false
 }
 
-func findProjectByActivitySession(registry map[string]Project, sessionID string) (string, Project, bool) {
+// findProjectByActivitySession locates the project recorded against a session.
+//
+// A single harness session can touch several directories, so more than one
+// project may carry the same session ID. Map iteration order is randomized, so
+// picking the first match would return a different project on each run and the
+// caller would rewrite that project's path — making the registry, and the
+// output of `sheep list`, unstable between invocations. Candidates are
+// therefore sorted by name and the one whose path matches the record wins.
+func findProjectByActivitySession(registry map[string]Project, sessionID, path string) (string, Project, bool) {
 	sessionID = strings.TrimSpace(sessionID)
 	if sessionID == "" {
 		return "", Project{}, false
 	}
+
+	names := make([]string, 0, len(registry))
 	for name, project := range registry {
 		if project.ActivitySessionID == sessionID || name == sessionID || project.Name == sessionID {
-			return name, project, true
+			names = append(names, name)
 		}
 	}
-	return "", Project{}, false
+	if len(names) == 0 {
+		return "", Project{}, false
+	}
+	sort.Strings(names)
+
+	// Prefer an exact path match so a session spanning several directories
+	// keeps each directory attached to its own project.
+	if path != "" {
+		for _, name := range names {
+			if registry[name].Path == path {
+				return name, registry[name], true
+			}
+		}
+	}
+	return names[0], registry[names[0]], true
 }
 
 func isStaleGeneratedProject(project Project) bool {

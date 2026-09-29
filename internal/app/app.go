@@ -18,7 +18,9 @@ import (
 	"github.com/arjuna-dev/sheep/internal/projects"
 	"github.com/arjuna-dev/sheep/internal/scheduler"
 	"github.com/arjuna-dev/sheep/internal/settings"
+	"github.com/arjuna-dev/sheep/internal/splash"
 	"github.com/arjuna-dev/sheep/internal/ui"
+	"golang.org/x/term"
 )
 
 type App struct {
@@ -79,6 +81,10 @@ func (a *App) Run(args []string) int {
 }
 
 func (a *App) runInteractive() int {
+	// The splash plays once on entry; the loop re-runs after every command
+	// and replaying the animation each time would be noise.
+	splash.Play(splash.Options{Animate: term.IsTerminal(int(os.Stdout.Fd()))})
+
 	for {
 		commands, err := a.interactiveCommands()
 		if err != nil {
@@ -639,36 +645,29 @@ func (a *App) interactiveCommands() ([]ui.Command, error) {
 		switch commands[idx].Name {
 		case "/create":
 			commands[idx].Children = createCommandChildren()
-		case "/track":
+		case "/add-as-project":
 			commands[idx].Children = trackCommandChildren()
-		case "/checkout":
+		case "/checkout project":
 			defaultHarness, err := a.settings.DefaultHarness()
 			if err != nil {
 				return nil, err
 			}
-			// The launcher offers the two checkout modes as submenus. Chat
-			// discovery reads several on-disk stores, so a failure there must
-			// degrade to an empty chat list rather than break the launcher.
-			chatChildren, chatErr := a.checkoutChatCommandChildren()
-			projectChild := ui.Command{
-				Name:        "/checkout project",
-				Description: "Open a recent project with its last used harness",
-				Children:    checkoutCommandChildren(recentProjects, defaultHarness),
-			}
+			commands[idx].Children = checkoutCommandChildren(recentProjects, defaultHarness)
 			if len(recentProjects) == 0 {
-				projectChild.Description = "No discovered projects"
+				commands[idx].Description = "No discovered projects"
 			}
-			chatChild := ui.Command{
-				Name:        "/checkout chat",
-				Description: "Resume a recent conversation, optionally in another harness",
-				Children:    chatChildren,
-			}
+		case "/checkout chat":
+			// Chat discovery reads several on-disk stores, so a failure there
+			// must degrade to an empty list rather than break the launcher.
+			chatChildren, chatErr := a.checkoutChatCommandChildren()
 			if chatErr != nil {
-				chatChild.Description = "Conversations unavailable: " + chatErr.Error()
-			} else if len(chatChildren) == 0 {
-				chatChild.Description = "No discovered conversations"
+				commands[idx].Description = "Conversations unavailable: " + chatErr.Error()
+				break
 			}
-			commands[idx].Children = []ui.Command{projectChild, chatChild}
+			commands[idx].Children = chatChildren
+			if len(chatChildren) == 0 {
+				commands[idx].Description = "No discovered conversations"
+			}
 		case "/project-settings":
 			defaultHarness, err := a.settings.DefaultHarness()
 			if err != nil {
@@ -757,6 +756,8 @@ func checkoutCommandChildren(projectList []projects.Project, fallback string) []
 			Name:        displayPrefix,
 			CommandLine: commandPrefix,
 			Description: fmt.Sprintf("%s (%s%s)", project.Path, lastUsed, projectStatusSuffix(project)),
+			// One action screen per project, mirroring the chat menu: pin,
+			// ignore and alias are reachable where the project is chosen.
 			Children: []ui.Command{
 				{Name: displayPrefix + " continue", CommandLine: commandPrefix + " continue", Description: "Continue with " + displayHarness(harness)},
 				{
@@ -765,10 +766,43 @@ func checkoutCommandChildren(projectList []projects.Project, fallback string) []
 					Description: "Change harness",
 					Children:    harnessCommandChildrenWithPrefixes(displayPrefix+" change-harness", commandPrefix+" change-harness", "Choose a harness"),
 				},
+				{Name: displayPrefix + " pin", CommandLine: "/project-settings " + project.Name + " pin " + projectPinValue(project), Description: projectPinDescription(project)},
+				{Name: displayPrefix + " ignore", CommandLine: "/project-settings " + project.Name + " ignore " + projectIgnoreValue(project), Description: projectIgnoreDescription(project)},
+				{Name: displayPrefix + " alias", CommandLine: "/project-settings " + project.Name + " give alias", Description: "Give the project a display name"},
 			},
 		})
 	}
 	return children
+}
+
+// Pin and ignore are toggles: each offers the action that changes the current
+// state, so the menu label matches the effect of selecting it.
+func projectPinValue(project projects.Project) string {
+	if project.Pinned {
+		return "off"
+	}
+	return "on"
+}
+
+func projectPinDescription(project projects.Project) string {
+	if project.Pinned {
+		return "Unpin project from the top"
+	}
+	return "Pin project to the top"
+}
+
+func projectIgnoreValue(project projects.Project) string {
+	if project.Ignored {
+		return "off"
+	}
+	return "on"
+}
+
+func projectIgnoreDescription(project projects.Project) string {
+	if project.Ignored {
+		return "Include project in checkout"
+	}
+	return "Ignore project in checkout"
 }
 
 func projectSettingsCommandChildren(projects []projects.Project, fallback string) []ui.Command {
@@ -785,18 +819,8 @@ func projectSettingsCommandChildren(projects []projects.Project, fallback string
 		if project.DisplayName() != project.Name {
 			settingsDescription += "; canonical: " + project.Name
 		}
-		pinValue := "on"
-		pinDescription := "Pin project to the top"
-		if project.Pinned {
-			pinValue = "off"
-			pinDescription = "Unpin project from the top"
-		}
-		ignoreValue := "on"
-		ignoreDescription := "Ignore project in checkout"
-		if project.Ignored {
-			ignoreValue = "off"
-			ignoreDescription = "Include project in checkout"
-		}
+		pinValue, pinDescription := projectPinValue(project), projectPinDescription(project)
+		ignoreValue, ignoreDescription := projectIgnoreValue(project), projectIgnoreDescription(project)
 		children = append(children, ui.Command{
 			Name:        displayPrefix,
 			CommandLine: commandPrefix,

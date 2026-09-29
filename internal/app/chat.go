@@ -406,6 +406,9 @@ func (a *App) checkoutChatCommandChildren() ([]ui.Command, error) {
 			Name:        displayPrefix,
 			CommandLine: commandPrefix,
 			Description: chatMenuDescription(item),
+			// One action screen per conversation: resuming and curating it
+			// are the same decision, so pin/ignore/alias sit alongside
+			// continue rather than in a separate settings menu.
 			Children: []ui.Command{
 				{Name: displayPrefix + " continue", CommandLine: commandPrefix + " continue", Description: "Continue with " + harness},
 				{
@@ -414,6 +417,9 @@ func (a *App) checkoutChatCommandChildren() ([]ui.Command, error) {
 					Description: "Continue this conversation in another harness",
 					Children:    harnessCommandChildrenWithPrefixes(displayPrefix+" change-harness", commandPrefix+" change-harness", "Carry the transcript over"),
 				},
+				{Name: displayPrefix + " pin", CommandLine: "/chat-settings " + item.ID + " pin " + chatPinValue(item), Description: chatPinDescription(item)},
+				{Name: displayPrefix + " ignore", CommandLine: "/chat-settings " + item.ID + " ignore " + chatIgnoreValue(item), Description: chatIgnoreDescription(item)},
+				{Name: displayPrefix + " alias", CommandLine: "/chat-settings " + item.ID + " alias ", Description: "Give the conversation a display name"},
 			},
 		})
 	}
@@ -434,14 +440,8 @@ func (a *App) chatSettingsCommandChildren() ([]ui.Command, error) {
 	for _, item := range all {
 		displayPrefix := "/chat-settings " + item.DisplayTitle()
 		commandPrefix := "/chat-settings " + item.ID
-		pinValue, pinDescription := "on", "Pin conversation to the top"
-		if item.Settings.Pinned {
-			pinValue, pinDescription = "off", "Unpin conversation from the top"
-		}
-		ignoreValue, ignoreDescription := "on", "Hide conversation from checkout"
-		if item.Settings.Ignored {
-			ignoreValue, ignoreDescription = "off", "Show conversation in checkout"
-		}
+		pinValue, pinDescription := chatPinValue(item), chatPinDescription(item)
+		ignoreValue, ignoreDescription := chatIgnoreValue(item), chatIgnoreDescription(item)
 		children = append(children, ui.Command{
 			Name:        displayPrefix,
 			CommandLine: commandPrefix,
@@ -454,6 +454,36 @@ func (a *App) chatSettingsCommandChildren() ([]ui.Command, error) {
 		})
 	}
 	return children, nil
+}
+
+// The pin and ignore entries are toggles: they offer the action that changes
+// the current state, so the label matches what selecting it will do.
+func chatPinValue(item conversations.Decorated) string {
+	if item.Settings.Pinned {
+		return "off"
+	}
+	return "on"
+}
+
+func chatPinDescription(item conversations.Decorated) string {
+	if item.Settings.Pinned {
+		return "Unpin conversation from the top"
+	}
+	return "Pin conversation to the top"
+}
+
+func chatIgnoreValue(item conversations.Decorated) string {
+	if item.Settings.Ignored {
+		return "off"
+	}
+	return "on"
+}
+
+func chatIgnoreDescription(item conversations.Decorated) string {
+	if item.Settings.Ignored {
+		return "Show conversation in checkout"
+	}
+	return "Hide conversation from checkout"
 }
 
 func chatMenuDescription(item conversations.Decorated) string {
