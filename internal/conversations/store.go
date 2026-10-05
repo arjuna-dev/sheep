@@ -12,9 +12,8 @@ import (
 	"github.com/arjuna-dev/sheep/internal/paths"
 )
 
-// Settings is sheep's own per-conversation state. Agent stores are read-only
-// to sheep, so pins, ignores and aliases live here instead, keyed by
-// harness:session-id.
+// Settings is Sheep's own per-conversation state. Pins, ignores and aliases
+// live here, keyed by harness:session-id, independently from native imports.
 type Settings struct {
 	Alias   string `json:"alias,omitempty"`
 	Pinned  bool   `json:"pinned,omitempty"`

@@ -1,6 +1,11 @@
 package ui
 
-import "testing"
+import (
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+)
 
 func submenu(commands []Command, crumb string) launcherModel {
 	m := newLauncherModel([]Command{{Name: crumb, Children: commands}})
@@ -85,5 +90,111 @@ func TestSuggestionsAreComplete(t *testing.T) {
 		if command.Insert == "" {
 			t.Errorf("Ask sheep entry %q has no prompt to insert", command.Name)
 		}
+	}
+}
+
+// Typing plain words in a submenu is a filter, so the list must stay visible
+// instead of being swapped for the top-level ask-sheep hint.
+func TestSubmenuTypingKeepsFilteredListVisible(t *testing.T) {
+	m := submenu(searchRows, "/checkout chat")
+	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("placeholder")})
+	m = updated.(launcherModel)
+	if m.hideCommands() {
+		t.Fatal("typing in a submenu hid the list it is filtering")
+	}
+	if len(m.filtered) != 1 {
+		t.Fatalf("filtered rows = %d, want 1", len(m.filtered))
+	}
+	if view := m.View(); !strings.Contains(view, "Head-and-neck placeholder sizing") {
+		t.Fatalf("view does not show the filtered row:\n%s", view)
+	}
+}
+
+// Enter in a submenu acts on the highlighted row: a chat row opens its action
+// screen instead of letting the search text reach the agent.
+func TestSubmenuEnterWithFilterSelectsHighlightedRow(t *testing.T) {
+	rows := []Command{{
+		Name:        "/checkout chat Head-and-neck placeholder sizing",
+		Description: "claude - 2026-09-29 14:09",
+		Children: []Command{
+			{Name: "/checkout chat Head-and-neck placeholder sizing continue", Description: "Continue with claude"},
+		},
+	}}
+	m := submenu(rows, "/checkout chat")
+	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("placeholder")})
+	m = updated.(launcherModel)
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = updated.(launcherModel)
+	if len(m.breadcrumbs) != 2 {
+		t.Fatalf("breadcrumbs = %v, want the action screen", m.breadcrumbs)
+	}
+	if m.commandLine != "" {
+		t.Fatalf("command line = %q, want nothing sent to the agent", m.commandLine)
+	}
+}
+
+// A leaf row found by the filter runs on Enter.
+func TestSubmenuEnterWithFilterRunsLeafRow(t *testing.T) {
+	rows := []Command{
+		{Name: "/schedule run demo", CommandLine: "/schedule run demo", Description: "codex recurring"},
+	}
+	m := submenu(rows, "/schedule")
+	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("demo")})
+	m = updated.(launcherModel)
+	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = updated.(launcherModel)
+	if got, want := m.commandLine, "/schedule run demo"; got != want {
+		t.Fatalf("command line = %q, want %q", got, want)
+	}
+	if cmd == nil {
+		t.Fatal("running a leaf row should quit the launcher")
+	}
+}
+
+// With nothing matching, Enter must neither run anything nor send the filter
+// text to the agent; the search simply stays open.
+func TestSubmenuEnterWithNoMatchesKeepsSearching(t *testing.T) {
+	m := submenu(searchRows, "/checkout chat")
+	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("zzz-no-match")})
+	m = updated.(launcherModel)
+	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = updated.(launcherModel)
+	if cmd != nil || m.commandLine != "" {
+		t.Fatalf("no-match Enter quit with command line %q", m.commandLine)
+	}
+}
+
+// The Ask sheep menu is a submenu too: Enter on a filtered suggestion loads
+// the prompt at the top level for editing.
+func TestAskMenuEnterWithFilterInsertsPrompt(t *testing.T) {
+	m := submenu(AskSheepCommands(), "/ask")
+	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("schedule work")})
+	m = updated.(launcherModel)
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = updated.(launcherModel)
+	if len(m.breadcrumbs) != 0 {
+		t.Fatalf("breadcrumbs = %v, want back at the top level", m.breadcrumbs)
+	}
+	var want string
+	for _, suggestion := range Suggestions() {
+		if suggestion.Hint == "schedule work in plain English" {
+			want = suggestion.Prompt
+		}
+	}
+	if got := m.input.Value(); got != want {
+		t.Fatalf("inserted prompt = %q, want %q", got, want)
+	}
+}
+
+// Top-level plain text is still the agent's input: Enter hands it to ask
+// sheep, which is what the search changes must not break.
+func TestTopLevelEnterStillSendsPlainTextToAgent(t *testing.T) {
+	m := newLauncherModel(Commands())
+	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("start a project")})
+	m = updated.(launcherModel)
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = updated.(launcherModel)
+	if got, want := m.commandLine, "start a project"; got != want {
+		t.Fatalf("command line = %q, want %q", got, want)
 	}
 }

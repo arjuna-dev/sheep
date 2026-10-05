@@ -28,7 +28,8 @@ type codexReader struct {
 }
 
 func newCodexReader() Reader {
-	return &codexReader{roots: activity.KnownDataLocations(string(activity.Codex))}
+	roots := append([]string{codexSessionsRoot()}, activity.KnownDataLocations(string(activity.Codex))...)
+	return &codexReader{roots: roots}
 }
 
 func (r *codexReader) Harness() activity.Harness {

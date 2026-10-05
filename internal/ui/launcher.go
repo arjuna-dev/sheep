@@ -232,6 +232,19 @@ func (m *launcherModel) popToTopLevel() {
 	m.refreshPlaceholder(false)
 }
 
+// enterSubmenu descends into a row's children: the row name joins the
+// breadcrumbs and the prompt starts filtering the child list fresh.
+func (m *launcherModel) enterSubmenu(command Command) {
+	m.breadcrumbs = append(m.breadcrumbs, command.Name)
+	m.commandStack = append(m.commandStack, m.commands)
+	m.commands = command.Children
+	m.input.SetValue("")
+	m.updateInputHeight()
+	m.refreshPlaceholder(false)
+	m.filtered = m.filterCommands("")
+	m.selected = 0
+}
+
 // placeholderFor builds the prompt hint. At the top level the prompt talks to
 // the agent, so it advertises a capability; inside a submenu the same box
 // filters the list, and saying "Ask sheep" there would be a lie.
@@ -355,6 +368,31 @@ func (m launcherModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.exit = true
 				return m, tea.Quit
 			}
+			// Below the top level the prompt is a search box. Enter acts on
+			// the highlighted row; it must never fall through to the agent,
+			// which is the top level's job. Nothing matching leaves the
+			// filter text in place for further editing.
+			if m.searching() && !strings.HasPrefix(line, "/") {
+				if len(m.filtered) == 0 || m.selected >= len(m.filtered) {
+					return m, nil
+				}
+				chosen := m.filtered[m.selected]
+				if insert := chosen.Insert; insert != "" {
+					m.popToTopLevel()
+					m.input.SetValue(insert)
+					m.input.CursorEnd()
+					m.updateInputHeight()
+					m.filtered = m.filterCommands(insert)
+					m.selected = 0
+					return m, nil
+				}
+				if len(chosen.Children) > 0 {
+					m.enterSubmenu(chosen)
+					return m, nil
+				}
+				m.commandLine = commandLine(chosen)
+				return m, tea.Quit
+			}
 			if line == "" && len(m.filtered) > 0 {
 				// A suggestion is a starting point, not a command: it goes
 				// into the prompt so the user can finish and edit it.
@@ -368,40 +406,19 @@ func (m launcherModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					return m, nil
 				}
 				if len(m.filtered[m.selected].Children) > 0 {
-					m.breadcrumbs = append(m.breadcrumbs, m.filtered[m.selected].Name)
-					m.commandStack = append(m.commandStack, m.commands)
-					m.commands = m.filtered[m.selected].Children
-					m.input.SetValue("")
-					m.updateInputHeight()
-					m.refreshPlaceholder(false)
-					m.filtered = m.filterCommands("")
-					m.selected = 0
+					m.enterSubmenu(m.filtered[m.selected])
 					return m, nil
 				}
 				m.commandLine = commandLine(m.filtered[m.selected])
 				return m, tea.Quit
 			}
 			if len(m.filtered) > 0 && m.selected < len(m.filtered) && strings.EqualFold(line, m.filtered[m.selected].Name) && len(m.filtered[m.selected].Children) > 0 {
-				m.breadcrumbs = append(m.breadcrumbs, m.filtered[m.selected].Name)
-				m.commandStack = append(m.commandStack, m.commands)
-				m.commands = m.filtered[m.selected].Children
-				m.input.SetValue("")
-				m.updateInputHeight()
-				m.refreshPlaceholder(false)
-				m.filtered = m.filterCommands("")
-				m.selected = 0
+				m.enterSubmenu(m.filtered[m.selected])
 				return m, nil
 			}
 			if shouldAutocomplete(line, m.filtered, m.selected) {
 				if len(m.filtered[m.selected].Children) > 0 {
-					m.breadcrumbs = append(m.breadcrumbs, m.filtered[m.selected].Name)
-					m.commandStack = append(m.commandStack, m.commands)
-					m.commands = m.filtered[m.selected].Children
-					m.input.SetValue("")
-					m.updateInputHeight()
-					m.refreshPlaceholder(false)
-					m.filtered = m.filterCommands("")
-					m.selected = 0
+					m.enterSubmenu(m.filtered[m.selected])
 					return m, nil
 				}
 				m.input.SetValue(commandLine(m.filtered[m.selected]) + " ")
@@ -627,11 +644,7 @@ func (m launcherModel) View() string {
 	}
 
 	if m.hideCommands() {
-		hint := "Press Enter to ask sheep. Ctrl+J adds a new line."
-		if m.searching() {
-			hint = "Type to search. Esc goes back."
-		}
-		body = append(body, labelIndent+muted.Render(hint))
+		body = append(body, labelIndent+muted.Render("Press Enter to ask sheep. Ctrl+J adds a new line."))
 	} else if len(m.filtered) == 0 {
 		body = append(body, labelIndent+muted.Render("No matching commands"))
 	} else {
@@ -741,7 +754,14 @@ func commandLine(command Command) string {
 	return command.Name
 }
 
+// hideCommands reports whether the prompt's text means "talk to the agent"
+// rather than "pick from the list", which is only true at the top level.
+// Below the top level the same text is a search filter, so the list must stay
+// visible while typing.
 func (m launcherModel) hideCommands() bool {
+	if m.searching() {
+		return false
+	}
 	value := strings.TrimSpace(m.input.Value())
 	return value != "" && !strings.HasPrefix(value, "/")
 }

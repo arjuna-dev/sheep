@@ -20,7 +20,8 @@ type piReader struct {
 }
 
 func newPiReader() Reader {
-	return &piReader{roots: activity.KnownDataLocations(string(activity.Pi))}
+	roots := append([]string{piSessionRoot()}, activity.KnownDataLocations(string(activity.Pi))...)
+	return &piReader{roots: roots}
 }
 
 func (r *piReader) Harness() activity.Harness {
@@ -60,17 +61,25 @@ type piRecord struct {
 	Name      string `json:"name"`
 	Summary   string `json:"summary"`
 	Message   struct {
-		Role    string `json:"role"`
-		Content []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
-		} `json:"content"`
+		Role    string          `json:"role"`
+		Content json.RawMessage `json:"content"`
 	} `json:"message"`
 }
 
 func (p piRecord) text() string {
+	var plain string
+	if err := json.Unmarshal(p.Message.Content, &plain); err == nil {
+		return plain
+	}
+	var content []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	if err := json.Unmarshal(p.Message.Content, &content); err != nil {
+		return ""
+	}
 	var builder strings.Builder
-	for _, part := range p.Message.Content {
+	for _, part := range content {
 		if part.Type != "text" || strings.TrimSpace(part.Text) == "" {
 			continue
 		}
@@ -111,6 +120,10 @@ func (r *piReader) summarize(path string) (Conversation, bool) {
 			}
 			if stamp, ok := parseTimestamp(record.Timestamp); ok {
 				conversation.UpdatedAt = stamp
+			}
+		case "session_info":
+			if strings.TrimSpace(record.Name) != "" {
+				conversation.Title = CleanTitle(record.Name)
 			}
 		case "compaction", "compacted", "summary":
 			conversation.Compacted = true

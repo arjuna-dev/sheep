@@ -18,11 +18,9 @@ import (
 // checkoutChat lists recent conversations and resumes one, optionally in a
 // different harness than the one it started in.
 //
-// Same-harness resume uses each harness's native resume flag so nothing is lost
-// in translation. Cross-harness resume renders the conversation into a portable
-// transcript and injects it as the opening prompt of a fresh session, which is
-// the only safe option: harness session formats are private, mutually
-// incompatible, and must never be written by sheep.
+// Same-harness resume uses the harness's native resume flag. Cross-harness
+// checkout imports the readable transcript into a new native target session;
+// the source conversation remains untouched and the two sessions stay separate.
 func (a *App) checkoutChat(args []string) (string, error) {
 	if len(args) == 0 {
 		return a.listChats()
@@ -67,6 +65,12 @@ func (a *App) checkoutChat(args []string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if crossHarness {
+		// The imported target session should be visible if the interactive
+		// launcher returns to the chat list without restarting Sheep.
+		a.cachedChats = nil
+		a.cachedChatsErr = nil
+	}
 	if _, err := exec.LookPath(program); err != nil {
 		return "", fmt.Errorf("%s command not found in PATH", program)
 	}
@@ -97,9 +101,9 @@ func (a *App) checkoutChat(args []string) (string, error) {
 	return "", command.Run()
 }
 
-// chatCommand resolves how to re-enter a conversation. Native resume is used
-// whenever the target harness is the origin harness and that harness supports
-// resuming by id; otherwise the transcript is injected as a prompt.
+// chatCommand resolves how to re-enter a conversation. Same-harness checkout
+// resumes the original session. A cross-harness checkout creates and opens a
+// separate native session in the target harness.
 func (a *App) chatCommand(selected conversations.Decorated, targetHarness activity.Harness, crossHarness bool) (string, []string, error) {
 	registry := conversations.DefaultRegistry()
 	if !crossHarness {
@@ -119,6 +123,28 @@ func (a *App) chatCommand(selected conversations.Decorated, targetHarness activi
 	}
 	if len(transcript.Messages) == 0 {
 		return "", nil, errors.New("the conversation has no readable messages to carry over")
+	}
+	if crossHarness {
+		if _, _, err := activity.CommandForHarness(targetHarness, ""); err != nil {
+			return "", nil, err
+		}
+		imported, err := conversations.ImportTranscript(transcript, targetHarness)
+		if err != nil {
+			return "", nil, fmt.Errorf("could not import the conversation into %s: %w", targetHarness, err)
+		}
+		reader, ok := registry.ReaderFor(targetHarness)
+		if !ok {
+			return "", nil, fmt.Errorf("no conversation adapter is registered for %s", targetHarness)
+		}
+		resumer, ok := reader.(conversations.Resumer)
+		if !ok {
+			return "", nil, fmt.Errorf("%s cannot resume the imported conversation by ID", targetHarness)
+		}
+		program, args, err := resumer.ResumeCommand(imported)
+		if err != nil {
+			return "", nil, fmt.Errorf("could not open the imported %s conversation: %w", targetHarness, err)
+		}
+		return program, args, nil
 	}
 	transcriptPath, err := conversations.WriteHandoffTranscript(transcript)
 	if err != nil {
@@ -440,8 +466,8 @@ func (a *App) checkoutChatCommandChildren() ([]ui.Command, error) {
 				{
 					Name:        displayPrefix + " change-harness",
 					CommandLine: commandPrefix + " change-harness",
-					Description: "Continue this conversation in another harness",
-					Children:    harnessCommandChildrenWithPrefixes(displayPrefix+" change-harness", commandPrefix+" change-harness", "Carry the transcript over"),
+					Description: "Import as a new native conversation in another harness",
+					Children:    harnessCommandChildrenWithPrefixes(displayPrefix+" change-harness", commandPrefix+" change-harness", "Import into a new conversation"),
 				},
 				{Name: displayPrefix + " " + chatPinWord(item), CommandLine: "/chat-settings " + item.ID + " pin " + chatPinValue(item), Description: chatPinDescription(item)},
 				{Name: displayPrefix + " " + chatIgnoreWord(item), CommandLine: "/chat-settings " + item.ID + " ignore " + chatIgnoreValue(item), Description: chatIgnoreDescription(item)},

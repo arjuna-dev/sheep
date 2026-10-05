@@ -21,7 +21,8 @@ type claudeReader struct {
 }
 
 func newClaudeReader() Reader {
-	return &claudeReader{roots: activity.KnownDataLocations(string(activity.Claude))}
+	roots := append([]string{claudeProjectsRoot()}, activity.KnownDataLocations(string(activity.Claude))...)
+	return &claudeReader{roots: roots}
 }
 
 func (r *claudeReader) Harness() activity.Harness {

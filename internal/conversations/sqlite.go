@@ -62,11 +62,9 @@ func parseEpoch(value string) time.Time {
 	return time.Unix(raw, 0).UTC()
 }
 
-// openCodeReader reads OpenCode sessions from its single opencode.db.
-//
-// Sessions live in session_v2 (id, directory, title, time_updated) and turns in
-// session_message, whose `data` column holds the message JSON. Compaction is
-// recorded on the session as time_compacting.
+// openCodeReader reads OpenCode sessions from its single opencode.db. It
+// supports the newer session/message/part tables used by OpenCode's import
+// command and the older session_v2/session_message layout.
 type openCodeReader struct {
 	databases []string
 }
@@ -100,10 +98,22 @@ func (r *openCodeReader) List() ([]Conversation, error) {
 	var out []Conversation
 	seen := map[string]bool{}
 	for _, database := range r.databases {
-		if !sqliteTableExists(database, "session_v2") {
-			continue
+		queries := []string{}
+		if sqliteTableExists(database, "session") && sqliteTableExists(database, "message") {
+			queries = append(queries, `
+			SELECT id,
+			       COALESCE(directory, ''),
+			       COALESCE(title, ''),
+			       COALESCE(time_updated, time_created, 0),
+			       COALESCE(time_compacting, 0),
+			       (SELECT COUNT(*) FROM message WHERE message.session_id = session.id)
+			FROM session
+			WHERE time_archived IS NULL
+			ORDER BY COALESCE(time_updated, time_created, 0) DESC
+			LIMIT 400`)
 		}
-		rows, err := sqliteQuery(database, `
+		if sqliteTableExists(database, "session_v2") {
+			queries = append(queries, `
 			SELECT id,
 			       COALESCE(directory, ''),
 			       COALESCE(title, ''),
@@ -114,26 +124,30 @@ func (r *openCodeReader) List() ([]Conversation, error) {
 			WHERE time_archived IS NULL
 			ORDER BY COALESCE(time_updated, time_created, 0) DESC
 			LIMIT 400`)
-		if err != nil {
-			continue
 		}
-		for _, row := range rows {
-			if len(row) < 6 || seen[row[0]] {
+		for _, query := range queries {
+			rows, err := sqliteQuery(database, query)
+			if err != nil {
 				continue
 			}
-			seen[row[0]] = true
-			count, _ := strconv.Atoi(row[5])
-			out = append(out, Conversation{
-				ID:           row[0],
-				Harness:      activity.OpenCode,
-				Path:         row[1],
-				Title:        CleanTitle(row[2]),
-				UpdatedAt:    parseEpoch(row[3]),
-				MessageCount: count,
-				Location:     database,
-				Source:       "opencode database",
-				Compacted:    parseEpoch(row[4]).IsZero() == false,
-			})
+			for _, row := range rows {
+				if len(row) < 6 || seen[row[0]] {
+					continue
+				}
+				seen[row[0]] = true
+				count, _ := strconv.Atoi(row[5])
+				out = append(out, Conversation{
+					ID:           row[0],
+					Harness:      activity.OpenCode,
+					Path:         row[1],
+					Title:        CleanTitle(row[2]),
+					UpdatedAt:    parseEpoch(row[3]),
+					MessageCount: count,
+					Location:     database,
+					Source:       "opencode database",
+					Compacted:    parseEpoch(row[4]).IsZero() == false,
+				})
+			}
 		}
 	}
 	return out, nil
@@ -141,6 +155,33 @@ func (r *openCodeReader) List() ([]Conversation, error) {
 
 func (r *openCodeReader) Load(conversation Conversation) (Transcript, error) {
 	transcript := Transcript{Conversation: conversation, Compacted: conversation.Compacted}
+	if sqliteTableExists(conversation.Location, "message") && sqliteTableExists(conversation.Location, "part") {
+		rows, err := sqliteQuery(conversation.Location, `
+			SELECT 'message', COALESCE(m.data,''), COALESCE(p.data,''),
+			       COALESCE(m.time_created,0), m.id
+			FROM message AS m
+			LEFT JOIN part AS p ON p.message_id = m.id
+			WHERE m.session_id='`+escapeSQLiteLiteral(conversation.ID)+`'
+			ORDER BY m.time_created ASC, m.id ASC, p.id ASC`)
+		if err == nil && len(rows) > 0 {
+			appendOpenCodeJoinedMessages(&transcript, rows)
+			return transcript, nil
+		}
+	}
+	if sqliteTableExists(conversation.Location, "session_part") {
+		rows, err := sqliteQuery(conversation.Location, `
+			SELECT m.type, COALESCE(m.data,''), COALESCE(p.data,''),
+			       COALESCE(m.time_created,0), m.id
+			FROM session_message AS m
+		LEFT JOIN session_part AS p ON p.message_id = m.id
+			WHERE m.session_id='`+escapeSQLiteLiteral(conversation.ID)+`'
+			ORDER BY m.seq ASC, p.id ASC`)
+		if err != nil {
+			return transcript, err
+		}
+		appendOpenCodeJoinedMessages(&transcript, rows)
+		return transcript, nil
+	}
 	rows, err := sqliteQuery(conversation.Location,
 		"SELECT type, COALESCE(data,''), COALESCE(time_created,0) FROM session_message WHERE session_id='"+
 			escapeSQLiteLiteral(conversation.ID)+"' ORDER BY seq ASC LIMIT 5000")
@@ -165,6 +206,47 @@ func (r *openCodeReader) Load(conversation Conversation) (Transcript, error) {
 		})
 	}
 	return transcript, nil
+}
+
+func appendOpenCodeJoinedMessages(transcript *Transcript, rows [][]string) {
+	var currentID, currentRole string
+	var currentAt time.Time
+	var currentText strings.Builder
+	flush := func() {
+		if currentID == "" || strings.TrimSpace(currentText.String()) == "" {
+			return
+		}
+		transcript.Messages = append(transcript.Messages, Message{
+			Role: normalizeRole(currentRole), Content: strings.TrimSpace(currentText.String()), At: currentAt,
+		})
+	}
+	for _, row := range rows {
+		if len(row) < 5 {
+			continue
+		}
+		if currentID != row[4] {
+			flush()
+			currentID, currentText = row[4], strings.Builder{}
+			currentRole, currentAt = "", parseEpoch(row[3])
+		}
+		role, text := openCodeMessageText(row[1])
+		if role == "" {
+			role = row[0]
+		}
+		if currentRole == "" {
+			currentRole = role
+		}
+		if strings.TrimSpace(text) == "" {
+			_, text = openCodeMessageText(row[2])
+		}
+		if strings.TrimSpace(text) != "" {
+			if currentText.Len() > 0 {
+				currentText.WriteString("\n")
+			}
+			currentText.WriteString(text)
+		}
+	}
+	flush()
 }
 
 // openCodeMessageText pulls readable text out of a session_message data blob.

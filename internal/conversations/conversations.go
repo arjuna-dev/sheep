@@ -1,10 +1,11 @@
 // Package conversations discovers individual agent chat sessions across every
-// supported harness and renders them into a portable transcript.
+// supported harness, renders portable transcripts, and imports a transcript
+// into a new native session in a supported target harness.
 //
-// Sheep never writes into an agent's own session storage. Readers open agent
-// data read-only, and any state sheep needs (pins, ignores, harness overrides)
-// lives in sheep's own registry. This keeps each harness free to change its
-// private on-disk format without sheep corrupting real history.
+// Source sessions are read-only. A user-requested cross-harness import may
+// create a new target session through its native writer or supported importer;
+// it never edits an existing session. Sheep's pins, ignores, and aliases remain
+// in Sheep's own registry.
 package conversations
 
 import (
@@ -23,24 +24,24 @@ import (
 // transcript later without holding every message in memory.
 type Conversation struct {
 	// ID is the harness-native session identifier.
-	ID string
+	ID string `json:"id"`
 	// Harness is the runtime that owns this conversation.
-	Harness activity.Harness
+	Harness activity.Harness `json:"harness"`
 	// Path is the working directory the conversation ran in.
-	Path string
+	Path string `json:"path,omitempty"`
 	// Title is a short human label, usually derived from the first user turn.
-	Title string
+	Title string `json:"title,omitempty"`
 	// UpdatedAt is the most recent activity timestamp.
-	UpdatedAt time.Time
+	UpdatedAt time.Time `json:"updatedAt,omitempty"`
 	// MessageCount is a best-effort turn count; zero when unknown.
-	MessageCount int
+	MessageCount int `json:"messageCount,omitempty"`
 	// Location is the file or database the conversation was read from.
-	Location string
+	Location string `json:"location,omitempty"`
 	// Source names the adapter that produced the record.
-	Source string
+	Source string `json:"source,omitempty"`
 	// Compacted reports whether the harness compacted this conversation. When
 	// true the transcript is rendered from the compacted replacement history.
-	Compacted bool
+	Compacted bool `json:"compacted,omitempty"`
 }
 
 // Key is the stable identity of a conversation across sheep runs. Session IDs
@@ -51,14 +52,13 @@ func (c Conversation) Key() string {
 
 // Message is one turn in a portable transcript.
 type Message struct {
-	Role    string
-	Content string
-	At      time.Time
+	Role    string    `json:"role"`
+	Content string    `json:"content"`
+	At      time.Time `json:"at,omitempty"`
 }
 
-// Transcript is the harness-independent rendering of a conversation. It is the
-// bridge format: every Reader produces one, and cross-harness checkout injects
-// it as a prompt into the target harness.
+// Transcript is the harness-independent rendering of a conversation. Every
+// Reader produces one, and target importers convert it into native sessions.
 type Transcript struct {
 	Conversation Conversation
 	Messages     []Message
@@ -90,6 +90,9 @@ type Resumer interface {
 // Registry holds the reader for every harness sheep knows about.
 type Registry struct {
 	readers []Reader
+	indexMu sync.RWMutex
+	index   map[string]Conversation
+	indexed bool
 }
 
 func NewRegistry(readers ...Reader) *Registry {
@@ -160,6 +163,14 @@ func (r *Registry) List() ([]Conversation, error) {
 		}
 	}
 	SortByRecency(out)
+	index := make(map[string]Conversation, len(out))
+	for _, conversation := range out {
+		index[conversation.Key()] = conversation
+	}
+	r.indexMu.Lock()
+	r.index = index
+	r.indexed = true
+	r.indexMu.Unlock()
 	if len(readerErrors) > 0 {
 		return out, errors.New(strings.Join(readerErrors, "; "))
 	}

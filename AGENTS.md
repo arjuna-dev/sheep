@@ -43,7 +43,8 @@ The root repository is not itself a generated assistant workspace. Do not expect
 ## Safety
 
 - Do not manually edit launchd files or project registries unless the CLI path is broken and the user agrees.
-- Treat every harness session store (Codex rollouts, Claude projects, Pi, Hermes, OpenCode and Antigravity databases) as strictly read-only. These formats are private and undocumented, they change without notice, and writing into them can corrupt real user history. Cross-harness checkout therefore renders a portable transcript and injects it as a prompt rather than writing another harness's format.
-- Declaw's own chat state (pin, ignore, alias) belongs in declaw's directory, never inside a harness store.
+- Treat source harness sessions as read-only. An explicit `sheep checkout chat <id> change-harness <harness>` may create one new session in the target harness through a target-specific native writer or its supported import command. Never edit, replace, or delete an existing harness session. If the target has no safe native import path, report that clearly and stop.
+- A cross-harness import creates a separate conversation. Do not create Sheep lineage, link the sessions, or deduplicate them in lists.
+- Sheep's own chat state (pin, ignore, alias) belongs in Sheep's directory, never inside a harness store.
 - Do not use destructive git commands.
 - Do not remove user-created tracked project directories unless the user explicitly asks.

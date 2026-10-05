@@ -86,7 +86,7 @@ sheep schedule codex <job> --project <name> --daily HH:MM --prompt "<task>"
 sheep schedule claude <job> --project <name> --daily HH:MM --prompt "<task>"
 ```
 
-Use `sheep schedule codex ...` or `sheep schedule claude ...` when the user wants future agent work to run by itself. Use `sheep schedule create ... --provider default` when the provider should follow the tracked project's override first and fall back to `sheep settings harness`. Use `sheep checkout project <name>` when the user wants to chat in an existing tracked project context now; it follows the tracked project's harness override first and otherwise uses `sheep settings harness`. Use `sheep checkout chat` to resume a specific past conversation instead of opening a project.
+Use `sheep schedule codex ...` or `sheep schedule claude ...` when the user wants future agent work to run by itself. Use `sheep schedule create ... --provider default` when the provider should follow the tracked project's override first and fall back to `sheep settings harness`. Use `sheep checkout project <name>` when the user wants to chat in an existing tracked project context now; it follows the tracked project's harness override first and otherwise uses `sheep settings harness`. Use `sheep checkout chat` to resume a specific past conversation instead of opening a project. Same-harness checkout resumes the original session; `change-harness <harness>` imports its readable transcript into a separate native conversation where supported. The source conversation remains unchanged, and the two conversations are listed independently. Native import supports Pi, Hermes, Codex, Claude, and OpenCode; Antigravity external transcript import is not currently available.
 
 ## Handoff After Bootstrap
 

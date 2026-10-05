@@ -79,6 +79,11 @@ func (a *App) Run(args []string) int {
 }
 
 func (a *App) runInteractive() int {
+	// The launcher can be scripted through SHEEP_LAUNCHER_INPUT and
+	// SHEEP_LAUNCHER_ONCE. Scripted runs keep the foreground agent invocation
+	// so their output stays capturable; interactively a question opens its
+	// own terminal window and the launcher session stays alive underneath.
+	scriptedLauncher := os.Getenv("SHEEP_LAUNCHER_INPUT") != "" || os.Getenv("SHEEP_LAUNCHER_ONCE") != ""
 	for {
 		commands, err := a.interactiveCommands()
 		if err != nil {
@@ -97,6 +102,17 @@ func (a *App) runInteractive() int {
 			return 0
 		}
 		if !strings.HasPrefix(line, "/") {
+			// A live question gets its own terminal window so the launcher
+			// session survives; a failed handoff must not kill sheep either.
+			if !scriptedLauncher {
+				if err := a.askSheepInNewTerminal(line); err != nil {
+					fmt.Fprintln(os.Stderr, err)
+				} else {
+					fmt.Fprintln(os.Stdout, "opened the agent in a new terminal window; this launcher stays open")
+				}
+				fmt.Fprintln(os.Stdout)
+				continue
+			}
 			output, err := a.aiAgent([]string{line})
 			if output != "" {
 				fmt.Fprintln(os.Stdout, output)
@@ -359,30 +375,11 @@ func (a *App) projectCommand(args []string) (string, error) {
 
 func (a *App) aiAgent(args []string) (string, error) {
 	if len(args) > 0 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help") {
-		return "usage: sheep ai-agent [prompt]\n\nOpen the configured agent provider in sheep's embedded management-agent workspace. If prompt is provided, it is passed to the agent as the starting task.", nil
+		return "usage: sheep ai-agent [prompt]\n\nOpen the configured agent provider in sheep's embedded management-agent workspace. If prompt is provided, it is passed to the agent as the starting task. When a question is typed into the interactive launcher instead, the same agent opens in a new terminal window so the launcher stays alive.", nil
 	}
-	workspace, err := sheepAgentWorkspace()
+	program, cmdArgs, workspace, err := a.agentInvocation(strings.TrimSpace(strings.Join(args, " ")))
 	if err != nil {
 		return "", err
-	}
-	if err := agentworkspace.Ensure(workspace); err != nil {
-		return "", err
-	}
-	provider, err := a.settings.DefaultProvider()
-	if err != nil {
-		return "", err
-	}
-	prompt := strings.TrimSpace(strings.Join(args, " "))
-	codexReasoningMode, err := a.effectiveCodexReasoningMode()
-	if err != nil {
-		return "", err
-	}
-	program, cmdArgs, err := agentCommand(provider, prompt, codexReasoningMode)
-	if err != nil {
-		return "", err
-	}
-	if _, err := exec.LookPath(program); err != nil {
-		return "", fmt.Errorf("%s command not found in PATH", program)
 	}
 	cmd := exec.Command(program, cmdArgs...)
 	cmd.Dir = workspace
@@ -391,6 +388,82 @@ func (a *App) aiAgent(args []string) (string, error) {
 	cmd.Stderr = os.Stderr
 	cmd.Env = os.Environ()
 	return "", cmd.Run()
+}
+
+// agentInvocation resolves the configured default agent for a question: the
+// program to run, its arguments, and the management-agent workspace it must
+// run in. Shared by the foreground ai-agent command and the launcher's
+// new-window ask.
+func (a *App) agentInvocation(prompt string) (string, []string, string, error) {
+	workspace, err := sheepAgentWorkspace()
+	if err != nil {
+		return "", nil, "", err
+	}
+	if err := agentworkspace.Ensure(workspace); err != nil {
+		return "", nil, "", err
+	}
+	provider, err := a.settings.DefaultProvider()
+	if err != nil {
+		return "", nil, "", err
+	}
+	codexReasoningMode, err := a.effectiveCodexReasoningMode()
+	if err != nil {
+		return "", nil, "", err
+	}
+	program, cmdArgs, err := agentCommand(provider, prompt, codexReasoningMode)
+	if err != nil {
+		return "", nil, "", err
+	}
+	resolved, err := exec.LookPath(program)
+	if err != nil {
+		return "", nil, "", fmt.Errorf("%s command not found in PATH", program)
+	}
+	// Resolve to an absolute path: a fresh terminal window does not inherit
+	// this shell's PATH, and the scheduled terminal scripts rely on the same
+	// guarantee for the binaries they launch.
+	if !filepath.IsAbs(resolved) {
+		if abs, absErr := filepath.Abs(resolved); absErr == nil {
+			resolved = abs
+		}
+	}
+	return resolved, cmdArgs, workspace, nil
+}
+
+// openAskChatTerminal hands a prepared ask-sheep script to the configured
+// terminal application. It is a variable so tests can capture the handoff
+// instead of opening a real window.
+var openAskChatTerminal = scheduler.OpenInTerminal
+
+// askSheepInNewTerminal opens the configured agent on the question in a fresh
+// window of the scheduled terminal application. The window owns the agent
+// session, so the launcher that asked the question keeps running.
+func (a *App) askSheepInNewTerminal(prompt string) error {
+	program, cmdArgs, workspace, err := a.agentInvocation(prompt)
+	if err != nil {
+		return err
+	}
+	supportDir, err := paths.SupportDir()
+	if err != nil {
+		return err
+	}
+	runsDir := filepath.Join(supportDir, "runs")
+	if err := os.MkdirAll(runsDir, 0o755); err != nil {
+		return err
+	}
+	runDir, err := os.MkdirTemp(runsDir, "ask-")
+	if err != nil {
+		return err
+	}
+	scriptPath := filepath.Join(runDir, "ask-"+filepath.Base(program)+".command")
+	script := scheduler.AskAgentTerminalScript(program, cmdArgs, workspace)
+	if err := os.WriteFile(scriptPath, []byte(script), 0o700); err != nil {
+		return err
+	}
+	terminal, err := a.settings.DefaultTerminal()
+	if err != nil {
+		return err
+	}
+	return openAskChatTerminal(terminal, scriptPath)
 }
 
 func sheepAgentWorkspace() (string, error) {
@@ -955,7 +1028,7 @@ usage: sheep checkout project [<name> [continue|change-harness <harness>]]
        sheep checkout chat [<id> [continue|change-harness <harness>]]
 
   project   Open a tracked project with its last used harness.
-  chat      Resume an individual conversation, optionally in another harness.`), nil
+  chat      Resume it here, or import a separate native conversation into another harness.`), nil
 }
 
 func (a *App) checkoutProject(args []string) (string, error) {
@@ -1158,6 +1231,8 @@ Commands:
   track <name> --path <dir>
   checkout project [<name> [continue|change-harness <harness>]]
   checkout chat [<id> [continue|change-harness <harness>]]
+  checkout chat change-harness imports the readable transcript as a separate native conversation in the target harness.
+	  Native chat import supports Pi, Hermes, Codex, Claude, and OpenCode. Antigravity external transcript import is not available yet.
   project-settings <name> harness [pi|hermes|codex|claude|opencode|antigravity|inherit]
   project-settings <name> give alias <display name>
   project-settings <name> pin [on|off]

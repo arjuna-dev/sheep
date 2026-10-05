@@ -1600,6 +1600,51 @@ func scheduledTerminalDisplayName(terminal string) string {
 	return "Terminal"
 }
 
+// AskAgentTerminalScript renders the zsh script behind an "ask sheep" terminal
+// window. It mirrors the foreground ai-agent invocation, but lives in its own
+// window so the launcher that started it stays alive.
+//
+// Terminal can deliver the same document open twice — for example right after
+// a fresh app launch — which would start the session in two tabs. The script
+// therefore claims a lock directory atomically: the first execution wins and
+// any duplicate delivery bows out before the agent starts.
+func AskAgentTerminalScript(program string, args []string, workspace string) string {
+	var b strings.Builder
+	b.WriteString("#!/bin/zsh\n")
+	b.WriteString("set -e\n")
+	b.WriteString("if ! mkdir \"$0.lock\" 2>/dev/null; then\n")
+	b.WriteString("  echo \"sheep: this ask is already running in another tab\"\n")
+	b.WriteString("  exit 0\n")
+	b.WriteString("fi\n")
+	if strings.TrimSpace(workspace) != "" {
+		b.WriteString("cd ")
+		b.WriteString(shellQuote(workspace))
+		b.WriteString("\n")
+	}
+	b.WriteString("exec")
+	for _, arg := range append([]string{program}, args...) {
+		b.WriteString(" ")
+		b.WriteString(shellQuote(arg))
+	}
+	b.WriteString("\n")
+	return b.String()
+}
+
+// OpenInTerminal opens a prepared script in the named terminal window
+// ("terminal" or "ghostty"). It returns once the window has been handed off;
+// the script then runs independently of the calling process.
+func OpenInTerminal(terminal, scriptPath string) error {
+	program, args, err := scheduledTerminalCommand(terminal, scriptPath)
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command(program, args...)
+	cmd.Env = os.Environ()
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	return cmd.Run()
+}
+
 func validateClaudeUI(value string) error {
 	switch normalizeClaudeUI(value) {
 	case "claude", "print":
