@@ -1,0 +1,41 @@
+{
+  "name": "sheep-desktop",
+  "version": "0.1.0",
+  "description": "Sheep desktop terminal for local AI harnesses",
+  "productName": "Sheep",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build:sheep": "bash scripts/build-sheep.sh",
+    "predev:electron": "npm run build:sheep",
+    "prebuild:electron": "npm run build:sheep",
+    "dev:electron": "quasar dev -m electron",
+    "build:electron": "quasar build -m electron",
+    "typecheck": "quasar prepare && vue-tsc --noEmit -p .quasar/tsconfig.json"
+  },
+  "dependencies": {
+    "@xterm/addon-fit": "^0.10.0",
+    "@xterm/xterm": "^5.5.0",
+    "lucide-vue-next": "^1.0.0",
+    "node-pty": "^1.1.0",
+    "quasar": "^2.16.0",
+    "vue": "^3.5.22",
+    "vue-router": "^5.0.3"
+  },
+  "devDependencies": {
+    "@quasar/app-vite": "^2.5.1",
+    "@types/node": "^24.0.0",
+    "electron": "^44.0.0",
+    "electron-builder": "^26.15.3",
+    "eslint": "^9.39.4",
+    "eslint-plugin-vue": "^10.8.0",
+    "playwright": "^1.64.0",
+    "typescript": "^5.9.3",
+    "vue-eslint-parser": "^10.4.0",
+    "vue-tsc": "^3.2.6"
+  },
+  "engines": {
+    "node": ">=22.0.0",
+    "npm": ">=10.0.0"
+  }
+}
