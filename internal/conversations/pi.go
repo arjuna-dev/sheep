@@ -21,7 +21,7 @@ type piReader struct {
 
 func newPiReader() Reader {
 	roots := append([]string{piSessionRoot()}, activity.KnownDataLocations(string(activity.Pi))...)
-	return &piReader{roots: roots}
+	return &piReader{roots: uniqueSessionPaths(roots)}
 }
 
 func (r *piReader) Harness() activity.Harness {
@@ -31,9 +31,12 @@ func (r *piReader) Harness() activity.Harness {
 const piSessionFileLimit = 400
 
 func (r *piReader) List() ([]Conversation, error) {
+	cache := openSummaryCache(activity.Pi)
+	defer cache.flush()
+	seenPaths := map[string]bool{}
 	var out []Conversation
 	seen := map[string]bool{}
-	for _, root := range r.roots {
+	for _, root := range uniqueSessionPaths(r.roots) {
 		info, err := os.Stat(root)
 		if err != nil || !info.IsDir() {
 			continue
@@ -42,7 +45,12 @@ func (r *piReader) List() ([]Conversation, error) {
 			continue
 		}
 		for _, path := range newestFilesUnder(root, ".jsonl", piSessionFileLimit) {
-			conversation, ok := r.summarize(path)
+			key := canonicalSessionPath(path)
+			if seenPaths[key] {
+				continue
+			}
+			seenPaths[key] = true
+			conversation, ok := cache.summarize(path, r.summarize, nil)
 			if !ok || seen[conversation.ID] {
 				continue
 			}

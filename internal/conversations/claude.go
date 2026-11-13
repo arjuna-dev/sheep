@@ -22,7 +22,7 @@ type claudeReader struct {
 
 func newClaudeReader() Reader {
 	roots := append([]string{claudeProjectsRoot()}, activity.KnownDataLocations(string(activity.Claude))...)
-	return &claudeReader{roots: roots}
+	return &claudeReader{roots: uniqueSessionPaths(roots)}
 }
 
 func (r *claudeReader) Harness() activity.Harness {
@@ -32,9 +32,12 @@ func (r *claudeReader) Harness() activity.Harness {
 const claudeSessionFileLimit = 400
 
 func (r *claudeReader) List() ([]Conversation, error) {
+	cache := openSummaryCache(activity.Claude)
+	defer cache.flush()
+	seenPaths := map[string]bool{}
 	var out []Conversation
 	seen := map[string]bool{}
-	for _, root := range r.roots {
+	for _, root := range uniqueSessionPaths(r.roots) {
 		info, err := os.Stat(root)
 		if err != nil || !info.IsDir() {
 			continue
@@ -43,7 +46,12 @@ func (r *claudeReader) List() ([]Conversation, error) {
 			continue
 		}
 		for _, path := range newestFilesUnder(root, ".jsonl", claudeSessionFileLimit) {
-			conversation, ok := r.summarize(path)
+			key := canonicalSessionPath(path)
+			if seenPaths[key] {
+				continue
+			}
+			seenPaths[key] = true
+			conversation, ok := cache.summarize(path, r.summarize, nil)
 			if !ok || seen[conversation.ID] {
 				continue
 			}

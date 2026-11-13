@@ -85,7 +85,7 @@ func loadCodexIndexFile(path string, titles map[string]string) {
 func codexIndexPaths() []string {
 	var out []string
 	seen := map[string]bool{}
-	for _, root := range activity.KnownDataLocations(string(activity.Codex)) {
+	for _, root := range uniqueSessionPaths(append([]string{codexSessionsRoot()}, activity.KnownDataLocations(string(activity.Codex))...)) {
 		// roots are .../sessions and .../archived_sessions; the index sits in
 		// the codex home directory that contains them.
 		candidate := filepath.Join(filepath.Dir(filepath.Clean(root)), indexFileName)

@@ -335,6 +335,8 @@ func (a *App) execute(args []string) (string, error) {
 		return a.projects.Track(args[1:])
 	case "checkout":
 		return a.checkout(args[1:])
+	case "terminal":
+		return a.terminal(args[1:])
 	case "project-settings":
 		return a.projects.Settings(args[1:])
 	case "chat-settings":
@@ -343,6 +345,8 @@ func (a *App) execute(args []string) (string, error) {
 		return a.projectCommand(args[1:])
 	case "ai-agent":
 		return a.aiAgent(args[1:])
+	case "ask":
+		return a.ask(args[1:])
 	case "settings", "config":
 		return a.settingsCommand(args[1:])
 	case "list":
@@ -355,6 +359,9 @@ func (a *App) execute(args []string) (string, error) {
 	case "remove":
 		return a.projects.Remove(args[1:])
 	case "schedule":
+		if len(args) > 1 && strings.EqualFold(args[1], "guided") {
+			return a.guidedSchedule(args[2:])
+		}
 		return a.schedule.Execute(args[1:])
 	default:
 		return "", fmt.Errorf("unknown command %q\n\n%s", args[0], a.help())
@@ -827,18 +834,18 @@ func checkoutCommandChildren(projectList []projects.Project, fallback string) []
 			Description: fmt.Sprintf("%s%s — %s", lastUsed, projectStatusSuffix(project), project.Path),
 			// One action screen per project, mirroring the chat menu: pin,
 			// ignore and alias are reachable where the project is chosen.
-			Children: []ui.Command{
-				{Name: displayPrefix + " continue", CommandLine: commandPrefix + " continue", Description: "Continue with " + displayHarness(harness)},
-				{
+			Children: ui.OrderCheckoutActions(map[string]ui.Command{
+				"continue": {Name: displayPrefix + " continue", CommandLine: commandPrefix + " continue", Description: "Continue with " + displayHarness(harness)},
+				"change-harness": {
 					Name:        displayPrefix + " change-harness",
 					CommandLine: commandPrefix + " change-harness",
 					Description: "Change harness",
 					Children:    harnessCommandChildrenWithPrefixes(displayPrefix+" change-harness", commandPrefix+" change-harness", "Choose a harness"),
 				},
-				{Name: displayPrefix + " " + projectPinWord(project), CommandLine: "/project-settings " + project.Name + " pin " + projectPinValue(project), Description: projectPinDescription(project)},
-				{Name: displayPrefix + " " + projectIgnoreWord(project), CommandLine: "/project-settings " + project.Name + " ignore " + projectIgnoreValue(project), Description: projectIgnoreDescription(project)},
-				{Name: displayPrefix + " alias", CommandLine: "/project-settings " + project.Name + " give alias", Description: "Give the project a display name"},
-			},
+				"pin":    {Name: displayPrefix + " " + projectPinWord(project), CommandLine: "/project-settings " + project.Name + " pin " + projectPinValue(project), Description: projectPinDescription(project)},
+				"ignore": {Name: displayPrefix + " " + projectIgnoreWord(project), CommandLine: "/project-settings " + project.Name + " ignore " + projectIgnoreValue(project), Description: projectIgnoreDescription(project)},
+				"alias":  {Name: displayPrefix + " alias", CommandLine: "/project-settings " + project.Name + " give alias", Description: "Give the project a display name"},
+			}),
 		})
 	}
 	return children
@@ -1241,11 +1248,15 @@ Commands:
   project-settings <name> remove
   chat-settings [<id> [pin|ignore [on|off] | alias <display name>]]
   ai-agent [prompt]
+  ask [--harness <name>] [--project <name> | --workspace <dir>] <prompt>
+  terminal [--harness <name>] [--project <name> | --workspace <dir>]
+  terminal --chat <conversation-id>
   settings harness [pi|hermes|codex|claude|opencode|antigravity]
   settings codex-reasoning [default|no_reasoning]
   settings terminal [terminal|ghostty]
   list
   schedule list
+  schedule guided <harness>             Create a recurring job through guided prompts
   schedule status <job>
   schedule enable <job>
   schedule disable <job>

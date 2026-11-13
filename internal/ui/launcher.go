@@ -77,7 +77,18 @@ func SettingsCommands() []Command {
 }
 
 func ScheduleCommands() []Command {
+	create := Command{
+		Name:        "Create new scheduled job",
+		Description: "Guided setup for a recurring run",
+		Children: []Command{
+			{Name: "Choose Pi", Description: "Create a scheduled Pi run", CommandLine: "/schedule guided pi"},
+			{Name: "Choose Hermes", Description: "Create a scheduled Hermes run", CommandLine: "/schedule guided hermes"},
+			{Name: "Choose Codex", Description: "Create a scheduled Codex run", CommandLine: "/schedule guided codex"},
+			{Name: "Choose Claude Code", Description: "Create a scheduled Claude Code run", CommandLine: "/schedule guided claude"},
+		},
+	}
 	return []Command{
+		create,
 		{Name: "/schedule list", Description: "List installed scheduled jobs"},
 		{Name: "/schedule status", Description: "Show launchctl status for a job"},
 		{Name: "/schedule enable", Description: "Enable a scheduled job"},
@@ -91,7 +102,7 @@ func ScheduleCommands() []Command {
 		{Name: "/schedule prune-once", Description: "Clean up completed one-off job records"},
 		{Name: "/schedule get-prompt", Description: "Print the stored prompt for an agent schedule"},
 		{Name: "/schedule get-time", Description: "Print the stored time for a schedule"},
-		{Name: "/schedule create", Description: "Schedule a run via provider resolution"},
+		{Name: "/schedule create", Description: "Create a scheduled run with command flags"},
 		{Name: "/schedule pi", Description: "Schedule a Pi run"},
 		{Name: "/schedule hermes", Description: "Schedule a Hermes run"},
 		{Name: "/schedule codex", Description: "Schedule a Codex run"},

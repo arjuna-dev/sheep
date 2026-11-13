@@ -29,7 +29,7 @@ type codexReader struct {
 
 func newCodexReader() Reader {
 	roots := append([]string{codexSessionsRoot()}, activity.KnownDataLocations(string(activity.Codex))...)
-	return &codexReader{roots: roots}
+	return &codexReader{roots: uniqueSessionPaths(roots)}
 }
 
 func (r *codexReader) Harness() activity.Harness {
@@ -50,9 +50,13 @@ const codexSummaryByteBudget = 256 * 1024
 const codexProbeChunkBytes = 1024 * 1024
 
 func (r *codexReader) List() ([]Conversation, error) {
+	r.titles = codexTitleIndex{}
+	cache := openSummaryCache(activity.Codex)
+	defer cache.flush()
+	seenPaths := map[string]bool{}
 	var out []Conversation
 	seen := map[string]bool{}
-	for _, root := range r.roots {
+	for _, root := range uniqueSessionPaths(r.roots) {
 		info, err := os.Stat(root)
 		if err != nil || !info.IsDir() {
 			continue
@@ -62,7 +66,18 @@ func (r *codexReader) List() ([]Conversation, error) {
 			continue
 		}
 		for _, path := range newestFilesUnder(root, ".jsonl", codexSessionFileLimit) {
-			conversation, ok := r.summarize(path)
+			key := canonicalSessionPath(path)
+			if seenPaths[key] {
+				continue
+			}
+			seenPaths[key] = true
+			conversation, ok := cache.summarize(path, r.summarize, func(c Conversation) string {
+				title, found := r.titles.lookup(c.ID)
+				if found {
+					return "indexed:" + title
+				}
+				return ""
+			})
 			if !ok || seen[conversation.ID] {
 				continue
 			}

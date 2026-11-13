@@ -8,9 +8,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"time"
 
+	"github.com/arjuna-dev/sheep/internal/activity"
 	"github.com/arjuna-dev/sheep/internal/conversations"
 	"github.com/arjuna-dev/sheep/internal/projects"
+	"github.com/arjuna-dev/sheep/internal/scheduler"
+	"github.com/arjuna-dev/sheep/internal/settings"
+	"github.com/arjuna-dev/sheep/internal/ui"
 )
 
 const ProtocolVersion = "sheep.bridge.v1"
@@ -46,6 +51,8 @@ func Serve(input io.Reader, output, diagnostics io.Writer, build BuildInfo) erro
 	writer := bufio.NewWriter(output)
 	registry := conversations.DefaultRegistry()
 	manager, managerErr := projects.NewManager()
+	search := newSearchIndex()
+	usage := newUsageCache()
 	for scanner.Scan() {
 		line := append([]byte(nil), scanner.Bytes()...)
 		var incoming request
@@ -55,7 +62,7 @@ func Serve(input io.Reader, output, diagnostics io.Writer, build BuildInfo) erro
 			}
 			continue
 		}
-		result, err := dispatch(incoming, registry, manager, managerErr, build)
+		result, err := dispatch(incoming, registry, manager, managerErr, build, search, usage)
 		out := response{ID: incoming.ID, Version: ProtocolVersion, OK: err == nil, Result: result}
 		if err != nil {
 			out.Error = err.Error()
@@ -73,7 +80,7 @@ func Serve(input io.Reader, output, diagnostics io.Writer, build BuildInfo) erro
 	return writer.Flush()
 }
 
-func dispatch(in request, registry *conversations.Registry, manager *projects.Manager, managerErr error, build BuildInfo) (any, error) {
+func dispatch(in request, registry *conversations.Registry, manager *projects.Manager, managerErr error, build BuildInfo, search *searchIndex, usage *usageCache) (any, error) {
 	if in.Version != ProtocolVersion {
 		return nil, fmt.Errorf("unsupported protocol version %q", in.Version)
 	}
@@ -86,6 +93,82 @@ func dispatch(in request, registry *conversations.Registry, manager *projects.Ma
 		}
 		items, err := manager.Projects()
 		return map[string]any{"projects": items}, err
+	case "catalog.snapshot":
+		if managerErr != nil {
+			return nil, managerErr
+		}
+		projectsList, err := manager.Projects()
+		if err != nil {
+			return nil, err
+		}
+		items, listErr := registry.List()
+		store, storeErr := conversations.NewStore()
+		if storeErr != nil {
+			return nil, storeErr
+		}
+		stored, storeErr := store.All()
+		if storeErr != nil {
+			return nil, storeErr
+		}
+		settingsManager, settingsErr := settings.NewManager()
+		if settingsErr != nil {
+			return nil, settingsErr
+		}
+		defaultHarness, defaultErr := settingsManager.DefaultHarness()
+		if defaultErr != nil {
+			return nil, defaultErr
+		}
+		return map[string]any{
+			"projects":        projectsList,
+			"conversations":   conversations.Visible(conversations.Decorate(items, stored)),
+			"defaultHarness":  defaultHarness,
+			"placeholders":    ui.LauncherPlaceholders(),
+			"checkoutActions": ui.CheckoutActionOrder(),
+			"sourceError":     errorText(listErr),
+		}, nil
+	case "harnesses.list":
+		return map[string]any{"harnesses": activity.HarnessCatalog()}, nil
+	case "search.query":
+		var payload struct {
+			Query string `json:"query"`
+			Limit int    `json:"limit"`
+		}
+		if err := decodePayload(in.Payload, &payload); err != nil {
+			return nil, err
+		}
+		if managerErr != nil {
+			return nil, managerErr
+		}
+		projectsList, err := manager.Projects()
+		if err != nil {
+			return nil, err
+		}
+		results, searchErr := search.query(registry, projectsList, payload.Query, payload.Limit)
+		return map[string]any{"results": results, "sourceError": errorText(searchErr)}, nil
+	case "usage.report":
+		if managerErr != nil {
+			return nil, managerErr
+		}
+		projectsList, err := manager.Projects()
+		if err != nil {
+			return nil, err
+		}
+		report, reportErr := usage.report(registry, projectsList, time.Now())
+		return report, reportErr
+	case "schedules.list":
+		if managerErr != nil {
+			return nil, managerErr
+		}
+		settingsManager, err := settings.NewManager()
+		if err != nil {
+			return nil, err
+		}
+		scheduleManager, err := scheduler.NewManager(manager, settingsManager)
+		if err != nil {
+			return nil, err
+		}
+		jobs, err := scheduleManager.Jobs()
+		return map[string]any{"jobs": jobs}, err
 	case "conversations.list":
 		items, err := registry.List()
 		return map[string]any{"conversations": items, "sourceError": errorText(err)}, nil

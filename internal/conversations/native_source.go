@@ -100,6 +100,10 @@ func (r *Registry) ReadNative(harness, id, cursor string, limit int) (NativeSess
 	if err != nil {
 		return NativeSessionPage{}, err
 	}
+	return r.readNativePage(conversation, position, limit)
+}
+
+func (r *Registry) readNativePage(conversation Conversation, position, limit int) (NativeSessionPage, error) {
 	reader, ok := r.ReaderFor(conversation.Harness)
 	if !ok {
 		return NativeSessionPage{}, fmt.Errorf("no conversation reader for harness %s", conversation.Harness)
@@ -155,30 +159,7 @@ func readJSONLLines(conversation Conversation, format string, position, limit in
 			break
 		}
 		if index >= position && len(line) > 0 {
-			record := NativeRecord{Index: index}
-			if json.Valid(line) {
-				record.Raw = append(json.RawMessage(nil), line...)
-			} else {
-				record.Kind = "invalid-json-line"
-				record.Raw, _ = json.Marshal(string(line))
-			}
-			var shape struct {
-				Type      string `json:"type"`
-				Timestamp string `json:"timestamp"`
-				Message   struct {
-					Role string `json:"role"`
-				} `json:"message"`
-				Payload struct {
-					Type string `json:"type"`
-					Role string `json:"role"`
-				} `json:"payload"`
-			}
-			if json.Unmarshal(line, &shape) == nil {
-				record.Kind = firstNonEmptyString(shape.Type, shape.Payload.Type, shape.Message.Role, shape.Payload.Role)
-				if timestamp, ok := parseTimestamp(shape.Timestamp); ok {
-					record.At = &timestamp
-				}
-			}
+			record := nativeJSONLRecord(line, index)
 			page.Records = append(page.Records, record)
 		}
 		index++
@@ -470,4 +451,86 @@ func quoteSQLiteIdentifier(value string) string {
 func atoi(value string) int {
 	result, _ := strconv.Atoi(strings.TrimSpace(value))
 	return result
+}
+
+func nativeJSONLRecord(line []byte, index int) NativeRecord {
+	record := NativeRecord{Index: index}
+	if json.Valid(line) {
+		record.Raw = append(json.RawMessage(nil), line...)
+	} else {
+		record.Kind = "invalid-json-line"
+		record.Raw, _ = json.Marshal(string(line))
+	}
+	var shape struct {
+		Type      string `json:"type"`
+		Timestamp string `json:"timestamp"`
+		Message   struct {
+			Role string `json:"role"`
+		} `json:"message"`
+		Payload struct {
+			Type string `json:"type"`
+			Role string `json:"role"`
+		} `json:"payload"`
+	}
+	if json.Unmarshal(line, &shape) == nil {
+		record.Kind = firstNonEmptyString(shape.Type, shape.Payload.Type, shape.Message.Role, shape.Payload.Role)
+		if timestamp, ok := parseTimestamp(shape.Timestamp); ok {
+			record.At = &timestamp
+		}
+	}
+	return record
+}
+
+// VisitNativeRecords streams JSONL sessions once. Callers that already listed
+// conversations avoid repeated discovery and rescanning every preceding page.
+// The paged ReadNative protocol remains unchanged for other clients.
+func (r *Registry) VisitNativeRecords(conversation Conversation, visit func(NativeRecord) error) error {
+	reader, ok := r.ReaderFor(conversation.Harness)
+	if !ok {
+		return fmt.Errorf("no conversation reader for harness %s", conversation.Harness)
+	}
+	switch reader.(type) {
+	case *codexReader, *claudeReader, *piReader:
+		file, err := os.Open(conversation.Location)
+		if err != nil {
+			return err
+		}
+		defer file.Close()
+		scanner := bufio.NewScanner(file)
+		scanner.Buffer(make([]byte, 64*1024), maxNativeRecordBytes)
+		for index := 0; scanner.Scan(); index++ {
+			line := bytes.TrimSpace(scanner.Bytes())
+			if len(line) == 0 {
+				continue
+			}
+			if err := visit(nativeJSONLRecord(line, index)); err != nil {
+				return err
+			}
+		}
+		return scanner.Err()
+	default:
+		position := 0
+		for {
+			page, err := r.readNativePage(conversation, position, maxNativePageSize)
+			if err != nil {
+				return err
+			}
+			for _, record := range page.Records {
+				if err := visit(record); err != nil {
+					return err
+				}
+			}
+			if page.Complete || page.Next == "" {
+				return nil
+			}
+			next, err := parseCursor(page.Next)
+			if err != nil {
+				return err
+			}
+			if next <= position {
+				return errors.New("native-record cursor did not advance")
+			}
+			position = next
+		}
+	}
 }

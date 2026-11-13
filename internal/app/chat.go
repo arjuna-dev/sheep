@@ -461,18 +461,18 @@ func (a *App) checkoutChatCommandChildren() ([]ui.Command, error) {
 			// One action screen per conversation: resuming and curating it
 			// are the same decision, so pin/ignore/alias sit alongside
 			// continue rather than in a separate settings menu.
-			Children: []ui.Command{
-				{Name: displayPrefix + " continue", CommandLine: commandPrefix + " continue", Description: "Continue with " + harness},
-				{
+			Children: ui.OrderCheckoutActions(map[string]ui.Command{
+				"continue": {Name: displayPrefix + " continue", CommandLine: commandPrefix + " continue", Description: "Continue with " + harness},
+				"change-harness": {
 					Name:        displayPrefix + " change-harness",
 					CommandLine: commandPrefix + " change-harness",
 					Description: "Import as a new native conversation in another harness",
 					Children:    harnessCommandChildrenWithPrefixes(displayPrefix+" change-harness", commandPrefix+" change-harness", "Import into a new conversation"),
 				},
-				{Name: displayPrefix + " " + chatPinWord(item), CommandLine: "/chat-settings " + item.ID + " pin " + chatPinValue(item), Description: chatPinDescription(item)},
-				{Name: displayPrefix + " " + chatIgnoreWord(item), CommandLine: "/chat-settings " + item.ID + " ignore " + chatIgnoreValue(item), Description: chatIgnoreDescription(item)},
-				{Name: displayPrefix + " alias", CommandLine: "/chat-settings " + item.ID + " alias ", Description: "Give the conversation a display name"},
-			},
+				"pin":    {Name: displayPrefix + " " + chatPinWord(item), CommandLine: "/chat-settings " + item.ID + " pin " + chatPinValue(item), Description: chatPinDescription(item)},
+				"ignore": {Name: displayPrefix + " " + chatIgnoreWord(item), CommandLine: "/chat-settings " + item.ID + " ignore " + chatIgnoreValue(item), Description: chatIgnoreDescription(item)},
+				"alias":  {Name: displayPrefix + " alias", CommandLine: "/chat-settings " + item.ID + " alias ", Description: "Give the conversation a display name"},
+			}),
 		})
 	}
 	return children, nil

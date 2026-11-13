@@ -11,6 +11,8 @@ import (
 // The interactive launcher rebuilds its menu after each command inside one
 // process, so a pin taken there must be visible on the very next build.
 func TestChatPinVisibleOnNextMenuBuild(t *testing.T) {
+	// Pin settings must never be written to the developer's registry.
+	t.Setenv("SHEEP_HOME", t.TempDir())
 	a, err := New()
 	if err != nil {
 		t.Skip(err)

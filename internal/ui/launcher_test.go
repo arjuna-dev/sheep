@@ -114,6 +114,22 @@ func TestSettingsListContainsAllHarnesses(t *testing.T) {
 	}
 }
 
+func TestScheduleMenuStartsWithGuidedJobCreation(t *testing.T) {
+	commands := ScheduleCommands()
+	if len(commands) == 0 || commands[0].Name != "Create new scheduled job" {
+		t.Fatalf("first schedule command = %#v, want guided job creation", commands)
+	}
+	want := []string{"pi", "hermes", "codex", "claude"}
+	if len(commands[0].Children) != len(want) {
+		t.Fatalf("guided harness choices = %#v, want %v", commands[0].Children, want)
+	}
+	for index, harness := range want {
+		if !strings.HasSuffix(commands[0].Children[index].CommandLine, " "+harness) {
+			t.Fatalf("guided choice %d command line = %q, want harness %q", index, commands[0].Children[index].CommandLine, harness)
+		}
+	}
+}
+
 func TestLauncherRunsCanonicalCommandForFriendlyLabel(t *testing.T) {
 	model := newLauncherModel([]Command{{
 		Name:        "/project-settings Customer Portal path",

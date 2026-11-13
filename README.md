@@ -101,3 +101,13 @@ Known locations include standard home, XDG, and macOS Application Support direct
 - One-off agent runs may omit a directory and use declaw's default one-off workspace.
 - Recurring schedules install an optional paired recovery job by default, and one-off schedules can keep an optional fallback twin installed until completion is marked.
 - This implementation is currently macOS-focused because scheduling uses `launchd`.
+
+## Sheep Desktop
+
+The standalone Electron, Quasar, and Vue app is in [gui/](gui/). See [gui/README.md](gui/README.md) for local development, packaging, and desktop feature notes.
+
+## Catalog performance
+
+Sheep deduplicates physical session directories and caches list metadata for Codex, Claude, Pi, and Hermes in its own `cache/conversation-scan.db`. Unchanged files reuse their metadata across launches; changed, new, and removed sessions are reconciled on each list. Codex title-index changes also invalidate cached titles. The cache uses the local `sqlite3` command and safely falls back to reading source files if caching is unavailable. Set `SHEEP_CACHE_DIR` to choose a cache directory, or `SHEEP_HOME` to isolate all Sheep state.
+
+This cache holds only fields used to list chats. Opening a transcript, reading paged native records, or importing a conversation still reads the harness source. Message text, tool records, and other native fields are not replaced by the list cache.

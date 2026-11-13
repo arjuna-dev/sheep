@@ -19,7 +19,7 @@ type hermesReader struct {
 }
 
 func newHermesReader() Reader {
-	return &hermesReader{roots: activity.KnownDataLocations(string(activity.Hermes))}
+	return &hermesReader{roots: uniqueSessionPaths(activity.KnownDataLocations(string(activity.Hermes)))}
 }
 
 func (r *hermesReader) Harness() activity.Harness {
@@ -120,9 +120,12 @@ func (r *hermesReader) conversation(path string, session hermesSession) Conversa
 }
 
 func (r *hermesReader) List() ([]Conversation, error) {
+	cache := openSummaryCache(activity.Hermes)
+	defer cache.flush()
+	seenPaths := map[string]bool{}
 	var out []Conversation
 	seen := map[string]bool{}
-	for _, root := range r.roots {
+	for _, root := range uniqueSessionPaths(r.roots) {
 		info, err := os.Stat(root)
 		if err != nil || !info.IsDir() {
 			continue
@@ -131,12 +134,23 @@ func (r *hermesReader) List() ([]Conversation, error) {
 			if !strings.HasPrefix(filepath.Base(path), "session_") {
 				continue
 			}
-			session, ok := r.load(path)
-			if !ok || seen[session.SessionID] {
+			key := canonicalSessionPath(path)
+			if seenPaths[key] {
 				continue
 			}
-			seen[session.SessionID] = true
-			out = append(out, r.conversation(path, session))
+			seenPaths[key] = true
+			conversation, ok := cache.summarize(path, func(path string) (Conversation, bool) {
+				session, ok := r.load(path)
+				if !ok {
+					return Conversation{}, false
+				}
+				return r.conversation(path, session), true
+			}, nil)
+			if !ok || seen[conversation.ID] {
+				continue
+			}
+			seen[conversation.ID] = true
+			out = append(out, conversation)
 		}
 	}
 	return out, nil
