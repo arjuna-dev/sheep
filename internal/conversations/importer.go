@@ -454,10 +454,36 @@ type openCodeMessageExport struct {
 	Parts []map[string]any `json:"parts"`
 }
 
+type openCodeV2SessionExport struct {
+	Info     map[string]any   `json:"info"`
+	Messages []map[string]any `json:"messages"`
+}
+
+type openCodeImportFormat int
+
+const (
+	openCodeImportFormatLegacy openCodeImportFormat = iota
+	openCodeImportFormatV2
+)
+
+type openCodeImportSupport struct {
+	format     openCodeImportFormat
+	standalone bool
+}
+
+var (
+	openCodeSessionImportUsage = regexp.MustCompile(`(?m)^\s*(?:opencode\s+)?session\s+import(?:\s+\[[^\]]*\])*\s+<file>(?:\s|$)`)
+	openCodeLegacyImportUsage  = regexp.MustCompile(`(?m)^\s*(?:opencode\s+)?import(?:\s+\[[^\]]*\])*\s+<file>(?:\s|$)`)
+)
+
 func importOpenCodeTranscript(messages []Message, cwd, title string, created time.Time) (Conversation, error) {
 	program, err := exec.LookPath("opencode")
 	if err != nil {
 		return Conversation{}, errors.New("opencode command not found in PATH")
+	}
+	support, err := openCodeImportSupportFor(program)
+	if err != nil {
+		return Conversation{}, err
 	}
 	id, err := importID()
 	if err != nil {
@@ -467,68 +493,16 @@ func importOpenCodeTranscript(messages []Message, cwd, title string, created tim
 	if output, err := exec.Command(program, "--version").CombinedOutput(); err == nil {
 		version = strings.TrimSpace(string(output))
 	}
-	createdMS := created.UnixMilli()
-	data := openCodeSessionExport{
-		Info: map[string]any{
-			"id":   "ses_" + strings.ReplaceAll(id, "-", ""),
-			"slug": slugify(title), "projectID": "prj_sheep", "directory": cwd,
-			"title": title, "version": version,
-			"cost": 0,
-			"tokens": map[string]any{
-				"input": 0, "output": 0, "reasoning": 0,
-				"cache": map[string]int{"read": 0, "write": 0},
-			},
-			"time": map[string]any{"created": createdMS, "updated": createdMS},
-		},
+	sessionID := "ses_" + strings.ReplaceAll(id, "-", "")
+	var data any
+	switch support.format {
+	case openCodeImportFormatV2:
+		data, err = buildOpenCodeV2Export(sessionID, messages, cwd, title, created)
+	default:
+		data, err = buildOpenCodeLegacyExport(sessionID, messages, cwd, title, version, created)
 	}
-	sessionID := data.Info["id"].(string)
-	previousMessageID := ""
-	usedParts := map[string]bool{}
-	for index, message := range messages {
-		messageID, err := importID()
-		if err != nil {
-			return Conversation{}, err
-		}
-		messageID = fmt.Sprintf("msg_%08x_%s", index, strings.ReplaceAll(messageID, "-", ""))
-		stamp := message.At.UTC()
-		if message.At.IsZero() {
-			stamp = created
-		}
-		createdAt := stamp.UnixMilli()
-		info := map[string]any{
-			"id": messageID, "sessionID": sessionID, "role": message.Role,
-			"time": map[string]any{"created": createdAt},
-		}
-		if message.Role == "user" {
-			info["agent"] = "build"
-			info["model"] = map[string]string{"providerID": "unknown", "modelID": "unknown"}
-		} else {
-			info["parentID"] = previousMessageID
-			info["modelID"] = "unknown"
-			info["providerID"] = "unknown"
-			info["mode"] = "build"
-			info["agent"] = "build"
-			info["path"] = map[string]string{"cwd": cwd, "root": cwd}
-			info["cost"] = 0
-			info["tokens"] = map[string]any{"input": 0, "output": 0, "reasoning": 0, "cache": map[string]int{"read": 0, "write": 0}}
-		}
-		partID, err := importID()
-		if err != nil {
-			return Conversation{}, err
-		}
-		partID = "prt_" + strings.ReplaceAll(partID, "-", "")
-		if usedParts[partID] {
-			return Conversation{}, errors.New("could not generate a unique OpenCode text part ID")
-		}
-		usedParts[partID] = true
-		data.Messages = append(data.Messages, openCodeMessageExport{
-			Info: info,
-			Parts: []map[string]any{{
-				"id": partID, "sessionID": sessionID, "messageID": messageID,
-				"type": "text", "text": message.Content,
-			}},
-		})
-		previousMessageID = messageID
+	if err != nil {
+		return Conversation{}, err
 	}
 	encoded, err := json.Marshal(data)
 	if err != nil {
@@ -554,33 +528,179 @@ func importOpenCodeTranscript(messages []Message, cwd, title string, created tim
 	}
 	defer os.Remove(path)
 
-	args, err := openCodeImportArgs(program, path, cwd)
-	if err != nil {
-		return Conversation{}, err
-	}
+	args := support.args(path, cwd)
 	command := exec.Command(program, args...)
 	command.Dir = cwd
 	output, err := command.CombinedOutput()
 	if err != nil {
 		return Conversation{}, fmt.Errorf("OpenCode could not import the conversation: %s", strings.TrimSpace(string(output)))
 	}
-	return Conversation{ID: sessionID, Harness: activity.OpenCode, Path: cwd, Title: title, UpdatedAt: created, MessageCount: len(messages), Source: "imported OpenCode session"}, nil
+	importedID := sessionID
+	if match := regexp.MustCompile(`(?m)^Imported session:\s*(\S+)`).FindSubmatch(output); len(match) > 1 {
+		importedID = string(match[1])
+	}
+	return Conversation{ID: importedID, Harness: activity.OpenCode, Path: cwd, Title: title, UpdatedAt: created, MessageCount: len(messages), Source: "imported OpenCode session"}, nil
 }
 
-func openCodeImportArgs(program, path, cwd string) ([]string, error) {
-	rootHelp, _ := exec.Command(program, "--help").CombinedOutput()
-	sessionHelp, err := exec.Command(program, "session", "import", "--help").CombinedOutput()
-	if err == nil && strings.Contains(string(sessionHelp), "import <file>") {
-		args := []string{"session", "import"}
-		if strings.Contains(string(sessionHelp), "--directory") {
-			args = append(args, "--directory", cwd)
+func openCodeImportSupportFor(program string) (openCodeImportSupport, error) {
+	if help, err := exec.Command(program, "session", "import", "--help").CombinedOutput(); err == nil {
+		if support, ok := parseOpenCodeSessionImportHelp(string(help)); ok {
+			return support, nil
 		}
-		return append(args, path), nil
 	}
-	if regexp.MustCompile(`(?m)^\s*import <file>(?:\s|$)`).Match(rootHelp) {
-		return []string{"import", path}, nil
+	if help, _ := exec.Command(program, "--help").CombinedOutput(); openCodeLegacyImportUsage.Match(help) {
+		return openCodeImportSupport{format: openCodeImportFormatLegacy}, nil
 	}
-	return nil, errors.New("installed OpenCode version has no session import command")
+	if help, err := exec.Command(program, "import", "--help").CombinedOutput(); err == nil && strings.Contains(string(help), "<file>") {
+		return openCodeImportSupport{format: openCodeImportFormatLegacy}, nil
+	}
+	return openCodeImportSupport{}, errors.New("installed OpenCode version has no session import command")
+}
+
+func parseOpenCodeSessionImportHelp(help string) (openCodeImportSupport, bool) {
+	if !openCodeSessionImportUsage.MatchString(help) {
+		return openCodeImportSupport{}, false
+	}
+	return openCodeImportSupport{
+		format:     openCodeImportFormatV2,
+		standalone: strings.Contains(help, "--standalone"),
+	}, true
+}
+
+func (support openCodeImportSupport) args(path, cwd string) []string {
+	if support.format == openCodeImportFormatV2 {
+		args := []string{"session", "import"}
+		if support.standalone {
+			args = append(args, "--standalone")
+		}
+		return append(args, "--directory", cwd, path)
+	}
+	return []string{"import", path}
+}
+
+func openCodeZeroTokens() map[string]any {
+	return map[string]any{
+		"input": 0, "output": 0, "reasoning": 0,
+		"cache": map[string]int{"read": 0, "write": 0},
+	}
+}
+
+func openCodeImportedMessageID(index int) (string, error) {
+	messageID, err := importID()
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("msg_%08x_%s", index, strings.ReplaceAll(messageID, "-", "")), nil
+}
+
+func openCodeMessageTime(message Message, fallback time.Time) time.Time {
+	stamp := message.At.UTC()
+	if message.At.IsZero() {
+		stamp = fallback
+	}
+	return stamp
+}
+
+func buildOpenCodeLegacyExport(sessionID string, messages []Message, cwd, title, version string, created time.Time) (openCodeSessionExport, error) {
+	createdMS := created.UnixMilli()
+	data := openCodeSessionExport{
+		Info: map[string]any{
+			"id":   sessionID,
+			"slug": slugify(title), "projectID": "prj_sheep", "directory": cwd,
+			"title": title, "version": version,
+			"cost":   0,
+			"tokens": openCodeZeroTokens(),
+			"time":   map[string]any{"created": createdMS, "updated": createdMS},
+		},
+	}
+	previousMessageID := ""
+	usedParts := map[string]bool{}
+	for index, message := range messages {
+		messageID, err := openCodeImportedMessageID(index)
+		if err != nil {
+			return openCodeSessionExport{}, err
+		}
+		createdAt := openCodeMessageTime(message, created).UnixMilli()
+		info := map[string]any{
+			"id": messageID, "sessionID": sessionID, "role": message.Role,
+			"time": map[string]any{"created": createdAt},
+		}
+		if message.Role == "user" {
+			info["agent"] = "build"
+			info["model"] = map[string]string{"providerID": "unknown", "modelID": "unknown"}
+		} else {
+			info["parentID"] = previousMessageID
+			info["modelID"] = "unknown"
+			info["providerID"] = "unknown"
+			info["mode"] = "build"
+			info["agent"] = "build"
+			info["path"] = map[string]string{"cwd": cwd, "root": cwd}
+			info["cost"] = 0
+			info["tokens"] = openCodeZeroTokens()
+		}
+		partID, err := importID()
+		if err != nil {
+			return openCodeSessionExport{}, err
+		}
+		partID = "prt_" + strings.ReplaceAll(partID, "-", "")
+		if usedParts[partID] {
+			return openCodeSessionExport{}, errors.New("could not generate a unique OpenCode text part ID")
+		}
+		usedParts[partID] = true
+		data.Messages = append(data.Messages, openCodeMessageExport{
+			Info: info,
+			Parts: []map[string]any{{
+				"id": partID, "sessionID": sessionID, "messageID": messageID,
+				"type": "text", "text": message.Content,
+			}},
+		})
+		previousMessageID = messageID
+	}
+	return data, nil
+}
+
+func buildOpenCodeV2Export(sessionID string, messages []Message, cwd, title string, created time.Time) (openCodeV2SessionExport, error) {
+	createdMS := created.UnixMilli()
+	data := openCodeV2SessionExport{
+		Info: map[string]any{
+			"id":        sessionID,
+			"projectID": "prj_sheep",
+			"cost":      0,
+			"tokens":    openCodeZeroTokens(),
+			"outcome":   "succeeded",
+			"time":      map[string]any{"created": createdMS, "updated": createdMS},
+			"title":     title,
+			"location":  map[string]any{"directory": cwd},
+		},
+	}
+	for index, message := range messages {
+		messageID, err := openCodeImportedMessageID(index)
+		if err != nil {
+			return openCodeV2SessionExport{}, err
+		}
+		createdAt := openCodeMessageTime(message, created).UnixMilli()
+		entry := map[string]any{
+			"id":   messageID,
+			"type": message.Role,
+			"time": map[string]any{"created": createdAt},
+		}
+		if message.Role == "user" {
+			entry["text"] = message.Content
+			entry["files"] = []any{}
+			entry["agents"] = []any{}
+		} else {
+			entry["time"] = map[string]any{"created": createdAt, "completed": createdAt}
+			entry["agent"] = "build"
+			entry["model"] = map[string]any{"id": "unknown", "providerID": "unknown"}
+			entry["content"] = []map[string]any{{"type": "text", "text": message.Content}}
+			entry["finish"] = "stop"
+			entry["rawFinish"] = "stop"
+			entry["cost"] = 0
+			entry["tokens"] = openCodeZeroTokens()
+		}
+		data.Messages = append(data.Messages, entry)
+	}
+	return data, nil
 }
 
 func slugify(value string) string {

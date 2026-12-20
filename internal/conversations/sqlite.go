@@ -249,6 +249,25 @@ func appendOpenCodeJoinedMessages(transcript *Transcript, rows [][]string) {
 	flush()
 }
 
+type openCodeTextPart struct {
+	Type string `json:"type"`
+	Text string `json:"text"`
+}
+
+func joinOpenCodeTextParts(parts []openCodeTextPart) string {
+	var builder strings.Builder
+	for _, part := range parts {
+		if part.Type != "text" || strings.TrimSpace(part.Text) == "" {
+			continue
+		}
+		if builder.Len() > 0 {
+			builder.WriteString("\n")
+		}
+		builder.WriteString(part.Text)
+	}
+	return builder.String()
+}
+
 // openCodeMessageText pulls readable text out of a session_message data blob.
 // The blob shape varies by message type, so only known text carriers are read
 // and anything else is skipped rather than guessed at.
@@ -258,14 +277,11 @@ func openCodeMessageText(raw string) (string, string) {
 		return "", ""
 	}
 	var payload struct {
-		Role  string `json:"role"`
-		Text  string `json:"text"`
-		Type  string `json:"type"`
-		Parts []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
-		} `json:"parts"`
-		Content json.RawMessage `json:"content"`
+		Role    string             `json:"role"`
+		Text    string             `json:"text"`
+		Type    string             `json:"type"`
+		Parts   []openCodeTextPart `json:"parts"`
+		Content json.RawMessage    `json:"content"`
 	}
 	if err := json.Unmarshal([]byte(raw), &payload); err != nil {
 		return "", ""
@@ -273,22 +289,18 @@ func openCodeMessageText(raw string) (string, string) {
 	if strings.TrimSpace(payload.Text) != "" {
 		return payload.Role, payload.Text
 	}
-	var builder strings.Builder
-	for _, part := range payload.Parts {
-		if part.Type != "text" || strings.TrimSpace(part.Text) == "" {
-			continue
-		}
-		if builder.Len() > 0 {
-			builder.WriteString("\n")
-		}
-		builder.WriteString(part.Text)
-	}
-	if builder.Len() > 0 {
-		return payload.Role, builder.String()
+	if text := joinOpenCodeTextParts(payload.Parts); text != "" {
+		return payload.Role, text
 	}
 	var text string
 	if err := json.Unmarshal(payload.Content, &text); err == nil {
 		return payload.Role, text
+	}
+	var contentParts []openCodeTextPart
+	if err := json.Unmarshal(payload.Content, &contentParts); err == nil {
+		if text := joinOpenCodeTextParts(contentParts); text != "" {
+			return payload.Role, text
+		}
 	}
 	return payload.Role, ""
 }
