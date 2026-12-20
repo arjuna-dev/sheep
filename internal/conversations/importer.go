@@ -239,16 +239,28 @@ func importPiTranscript(messages []Message, cwd, title string, created time.Time
 			stamp = created
 		}
 		var content any = message.Content
+		messageEntry := map[string]any{
+			"role":      message.Role,
+			"content":   content,
+			"timestamp": stamp.UnixMilli(),
+		}
 		if message.Role == "assistant" {
-			content = []map[string]string{{"type": "text", "text": message.Content}}
+			messageEntry["content"] = []map[string]string{{"type": "text", "text": message.Content}}
+			messageEntry["api"] = "imported"
+			messageEntry["provider"] = "imported"
+			messageEntry["model"] = "imported"
+			messageEntry["usage"] = map[string]any{
+				"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0,
+				"cost": map[string]any{
+					"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0,
+				},
+			}
+			messageEntry["stopReason"] = "stop"
 		}
 		if err := appendJSONLine(&contents, map[string]any{
 			"type": "message", "id": entryID, "parentId": parentID,
 			"timestamp": stamp.Format(time.RFC3339Nano),
-			"message": map[string]any{
-				"role":    message.Role,
-				"content": content,
-			},
+			"message":   messageEntry,
 		}); err != nil {
 			return Conversation{}, err
 		}
